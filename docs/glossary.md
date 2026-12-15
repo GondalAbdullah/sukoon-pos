@@ -47,18 +47,18 @@ stock change. This is the audit trail; no adjustment may be written without one.
 **Low-stock threshold** *(Settled)* — The per-product quantity at or below which a
 product is surfaced in the "needs attention" list and badged **Low** (amber).
 
-**Counted / never counted** *(Settled — ADR-0025)* — A product is *counted* once a
+**Counted / never counted** *(Settled — ADR-0025, ADR-0049)* — A product is *counted* once a
 person has told Sukoon how many exist: at least one stock-in (a delivery) or a correct
-count. Until then it is *never counted*. Since ADR-0047 the distinction no longer changes
-what can be sold: **every** product is capped at its stock level, and 0 means none to sell.
-It is still how the Low stock report lists items nobody has counted yet.
+count. Until then it is *never counted*. A counted product is capped at its stock level at
+the till; a never-counted one is not — its 0 means "unknown", and the till marks it "Not
+counted yet". (ADR-0047 capped both for six weeks; ADR-0049 restored the distinction so an
+import sells the same day.) The Low stock report lists items nobody has counted yet.
 
-**Found at the till** *(Retired — ADR-0047)* — No longer booked; older movements keep it.
-Was: a stock-in Sukoon booked automatically at
-checkout for a never-counted product, for exactly the quantity the sale needs, so the
-sale can deduct it without the level going negative. Tagged `found_at_till` and named in
-the stock history ("Found at the till — not yet counted (INV-…)"). It never makes a
-product counted.
+**Found at the till** *(Settled — ADR-0025, restored by ADR-0049)* — A stock-in Sukoon books
+automatically at checkout for a never-counted product, for exactly the quantity the sale
+needs, so the sale can deduct it without the level going negative. Tagged `found_at_till`
+and named in the stock history ("Found at the till — not yet counted (INV-…)"). It never
+makes a product counted.
 
 **Shop time** *(Settled — ADR-0024)* — The one timezone every displayed time is in —
 screens, receipts, and the year on an invoice number — set by `shop.timezone`,
@@ -227,8 +227,9 @@ that have no price, or skips rows. **Add to stock** then turns every ready row i
 product at once. A batch can be **undone**. See ADR-0043.
 
 **Import file** *(Settled)* — Sukoon's own CSV format for a product list: `Name, Category,
-Cost Price, Selling Price, Low Stock Level` (Name and Selling Price required). Deliberately
-has **no barcode column**; barcodes are scanned on afterwards. `scripts/prepare_product_import.py`
+Cost Price, Selling Price, Low Stock Level` (Name and Selling Price required), plus an
+optional `Barcode` column (ADR-0048) — read as text, so a leading `0` survives. A
+`Barcode Source` column is read only to flag `matched` barcodes; other columns are ignored. `scripts/prepare_product_import.py`
 makes one from an OpenSourcePOS export.
 
 **Duplicate group** *(Settled)* — Rows in an import with the same name, ignoring case and
@@ -237,7 +238,31 @@ on the review screen until the owner ticks which to keep ("Choose which to keep"
 
 **Worklist** *(Settled)* — The "Scan barcodes & correct" screen for an import's products:
 search a few letters, scan the item into its row, Enter. Filtered to "No barcode yet" by
-default, so each product leaves the list as its barcode is attached.
+default, so each product leaves the list as its barcode is attached. A **Check barcode**
+filter lists products whose barcode was found online (ADR-0048 §4).
+
+**Barcode found online (matched)** *(Settled — ADR-0048)* — A barcode the import file says was
+found in a public catalogue (Imtiaz, ARY, Open Food Facts) rather than on the shop's own list.
+Attached, but flagged until someone scans the real pack on the worklist: the same code
+confirms it, a different one replaces it.
+
+**Shop code** *(Settled)* — A 13-digit barcode starting `200` (the GS1 range for in-store use),
+made for a product with no findable maker's barcode, printed on a label from Stock → Import →
+Print shop-code labels. Not the same as Sukoon's own `SK-` codes (ADR-0018), which Sukoon
+makes itself.
+
+**UPC-A twin** *(Settled — ADR-0048 §6)* — A 12-digit UPC-A barcode and the same digits with
+one leading `0` (13 digits). Scanners send either; Sukoon treats them as one barcode
+everywhere, without changing what is stored.
+
+**Parked row** *(Settled — ADR-0043, ADR-0050)* — An import row waiting for a selling price
+("Need a selling price"). Not a product. If it has a barcode, scanning it at the till asks
+an Admin to price it there; it then becomes a product and goes in the cart.
+
+**Barcodes not attached** *(Settled — ADR-0048 §2)* — The review-screen list of import rows
+whose barcode was not put on a product, each with why: damaged by Excel, already on another
+product, repeated on an earlier line, or left over when the owner kept more than one row
+of a name.
 
 **Normalised phone** *(Settled)* — A phone number reduced to one canonical form so
 that `0300 5541298`, `03005541298` and `+923005541298` all match each other. Stored

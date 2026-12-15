@@ -5,7 +5,7 @@ products. The batch stays afterwards, as the record of what was imported and for
 """
 from __future__ import annotations
 
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import Boolean, ForeignKey, Integer, String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sukoon.extensions import db
@@ -54,6 +54,20 @@ class CatalogImportRow(db.Model):
     product_id: Mapped[int | None] = mapped_column(
         ForeignKey("product.id"), nullable=True, index=True
     )
+    # ADR-0048: the file's barcode, as written, when it can be attached; None if the file had
+    # none, or it was damaged / already taken (``barcode_note`` says which).
+    barcode: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    # found in a public catalogue, not on the shop's own list: check it on the shelf (§4)
+    barcode_unverified: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    # why the barcode was not attached, or where it went instead (shown on the review screen)
+    barcode_note: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    # the product the barcode was attached to: this row's own, or the kept row of its
+    # same-name group (§3); None until attached
+    barcode_product_id: Mapped[int | None] = mapped_column(
+        ForeignKey("product.id"), nullable=True, index=True
+    )
 
     batch: Mapped[CatalogImport] = relationship(CatalogImport, back_populates="rows")
-    product: Mapped[Product | None] = relationship(Product)
+    product: Mapped[Product | None] = relationship(Product, foreign_keys=[product_id])

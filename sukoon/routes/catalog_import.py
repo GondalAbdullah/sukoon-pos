@@ -7,15 +7,27 @@ needs ``product.edit_price`` and the password again (ADR-0008 §5).
 """
 from __future__ import annotations
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+import io
+
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
 from flask_login import current_user, login_required
 
 from sukoon.routes.guards import permission_required
 from sukoon.routes.stock import _int_or_none, _qty_to_milli, _rupees_to_paisa
-from sukoon.services import auth_service
+from sukoon.services import auth_service, money
 from sukoon.services import catalog_import_service as imp
 from sukoon.services import inventory_service as inv
 from sukoon.services.auth_service import role_has_permission
+from sukoon.services.receipts import labels
 
 bp = Blueprint("catalog_import", __name__, url_prefix="/stock/import")
 
@@ -59,12 +71,15 @@ def index():
 @permission_required("catalog.manage")
 def review(import_id: int):
     batch = _batch(import_id)
+    price_q = (request.args.get("price_q") or "").strip()
     return render_template(
         "stock/import_review.html",
         batch=batch,
         summary=imp.compute_summary(batch),
         groups=imp.groups_to_choose(batch),
-        needs_price=imp.rows_with_status(batch, "needs_price"),
+        price_q=price_q,
+        needs_price=imp.rows_with_status(batch, "needs_price", query=price_q),
+        not_attached=imp.rows_barcode_not_attached(batch),
         skipped=imp.rows_with_status(batch, "skipped"),
         flagged=imp.ready_rows_flagged(batch),
         cost_above_price=imp.compute_cost_above_price,
@@ -162,6 +177,7 @@ def worklist(import_id: int):
         categories=inv.list_categories(),
         can_price=role_has_permission(current_user.role, "product.edit_price"),
         has_barcode=imp.product_has_barcode,
+        barcode_to_check=imp.barcode_to_check,
         cost_was_rounded=imp.compute_cost_was_rounded,
         cost_above_price=imp.compute_cost_above_price,
         **args,
@@ -217,3 +233,37 @@ def save_product(import_id: int, product_id: int):
     flash(f"{product.name}: barcode {code.barcode} attached." if code
           else f"{product.name}: saved.", "info")
     return redirect(back)
+
+
+# --- labels for shop codes (spec §C) -------------------------------------------------------
+
+@bp.route("/<int:import_id>/labels")
+@login_required
+@permission_required("catalog.manage")
+def shop_code_labels(import_id: int):
+    batch = _batch(import_id)
+    return render_template("stock/import_labels.html", batch=batch,
+                           counts=imp.compute_shop_code_label_counts(batch),
+                           per_pdf=imp.LABELS_PER_PDF)
+
+
+@bp.route("/<int:import_id>/labels.pdf", methods=["POST"])
+@login_required
+@permission_required("catalog.manage")
+def shop_code_labels_pdf(import_id: int):
+    """One category's ``200…`` shop codes on the A4 label sheet (ADR-0010), a part at a time."""
+    batch = _batch(import_id)
+    raw = request.form.get("category_id", "")
+    category_id = None if raw == "none" else _int_or_none(raw)
+    if category_id is None and raw != "none":
+        abort(400)
+    start = max(0, _int_or_none(request.form.get("start")) or 0)
+    found = imp.list_shop_code_labels(batch, category_id=category_id, start=start)
+    if not found:
+        flash("No shop-code labels to print there.", "error")
+        return redirect(url_for("catalog_import.shop_code_labels", import_id=import_id))
+    specs = [labels.LabelSpec(code=code, caption=f"{name}  •  {money.format_rupees(price)}")
+             for code, name, price in found]
+    pdf = labels.render_label_sheet(specs, geometry=labels.load_geometry())
+    return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
+                     download_name=f"sukoon-shop-code-labels-{start + 1}.pdf")

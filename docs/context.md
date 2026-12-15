@@ -12,8 +12,8 @@ work session, not just every phase.
 |---|---|
 | **Phase** | **Phase 6 — Reports & Dashboard — functionally complete** (session 27, [ADR-0034](adr/0034-phase-6-reporting-policy.md); DoD §4m; no gate in the spec). **Phase 7 — Windows Packaging & Offline Installable App — next, opening with a scheduled `grill-with-docs` session.** Phase 5 closed 2026-09-15 (real send under O-23). |
 | **Status** | **Session 27:** Phase 6 built — Insights dashboard, five reports (sales, estimated profit, stock value, low stock, outstanding credit) with CSV and PDF exports, Admin only; profit estimated at today's cost prices with coverage stated; every figure checked against a hand-calculated scenario; 10,000-sale performance test. 497 tests. **Session 26:** Phase 5 built against ADR-0027…0033 in three parts — queue/consent/rules, Meta adapter/key store/scheduler, screens — 475 tests, and an end-to-end browser run where the real background worker in `python -m sukoon.run` sent a credit-sale notice by itself (fake provider). Three real bugs found by the tests and fixed (§6). **Session 25:** the Phase 5 `grill-with-docs` session ran on the session-24 proposal — 26 questions, 7 ADRs (0027–0033), O-20 resolved, O-18's trigger sharpened, O-23 opened for Meta facts that must be checked when the account exists. **Session 23:** Phase 4 built — customers with duplicate-number and in-person confirmation (ADR-0013), a single ledger writer that sales, refunds and payments all go through, full/partial/over-payments, credit limits with Admin approval at the till (ADR-0014), overdue flags (ADR-0015), month statements on shop time with an A4 PDF, the Khata screen, and a Khata picker replacing the till's raw customer ID. 363 tests pass; verified in real Chrome. **Session 22:** the client answered O-21/O-22 — shop timezone (ADR-0024) and stock limits at the till (ADR-0025) built; along the way found and fixed a latent bug (items created at the till could never be sold) and B9 (htmx swaps silently dropped every till error message). **Session 21:** a bug sweep driven by the developer's own walkthrough screenshots — 8 real bugs fixed and verified in a real browser (session 21 changelog), plus a plain-language field manual at `docs/field-manual.html` (untracked). Phase 3.5 built out sessions 13–19 (toolchain, Login, Till, Sale Complete, terminal ID, Stock, Refunds, landing page, htmx pass — §4i), then the Design System §13 DoD side-by-side (session 20, §4j) — fresh screenshots of every screen plus an actually-rendered receipt PDF against all 9 reference images, not a documentation exercise. Found and fixed three real issues (two undersized/no-hover buttons, a receipt footer line that ran off the page, fixed with real word-wrapping + regression tests) and restored two missing Login details. One genuine tension between ADR-0006 (prototype pixel-fidelity) and the Design System's written 44px touch-target rule was put to the client rather than picked unilaterally: **keep the prototype-exact stepper size, no change** — recorded with rationale. **Phase 3.5 is now formally closed.** `ruff` clean, **245 tests green, 95% coverage**. |
-| **Last session** | 2026-10-29 (session 38 — **Sukoon 1.2.0 released**, tag `v1.2.0`: product import ADR-0043, paisa ADR-0044/0046, store-style receipt ADR-0046, stock guard ADR-0047) |
-| **Next action** | **Send the client 1.2.0:** `Sukoon-Setup-1.2.0.exe` (tag `v1.2.0`, SHA-256 `1caf906b…61ff`, copy in the developer's `dist/installer/`) with `docs/handover/Sukoon-Upgrade-to-1.2.0.pdf` and the updated owner's manual; the prepared product list `docs/import/sukoon-products-import.csv` (developer's machine only — the repo is public). **Ask back:** a photo of the new test print (O-25: large name, which width ruler fits), and stock counts — since ADR-0047 nothing sells until counted. Still open: O-23 (WhatsApp), O-27 (acceptance). Small open choices: cost visible to cashiers, the now-unprinted till name prompt, the Stock toolbar search width, an automatic cash-drawer kick. |
+| **Last session** | 2026-12-15 (session 40 — **barcode import for 1.2.1**, issue #1 with Haseeb Ahsan: ADR-0048/0049/0050, branch `feat/barcode-import`; session 39's import fix committed to `main` as `72f7a87`) |
+| **Next action** | **Wait for `[haseeb-agent] TEST RESULT` on issue #1** for the PR's commit; fix what fails. When it passes: merge `feat/barcode-import` into `main`, build **1.2.1** (it also carries session 39's Excel-CSV fix) and prove the upgrade over installed 1.2.0 data before tagging (the Windows VM routine). Ask Haseeb to fix the pack's data problems posted on issue #1 (ISBN codes, junk names, two absurd prices). Still open from 1.2.0: the O-25 test-print photo; O-23 (WhatsApp), O-27 (acceptance). |
 
 ## 2. Decisions made so far
 
@@ -61,6 +61,14 @@ work session, not just every phase.
 | [0040](adr/0040-staff-accounts.md) | An Admin adds staff (new `staff.manage`, step-up); accounts are **deactivated, never deleted**; the **last active Admin** cannot be switched off or demoted; names and initials stay distinct; a password reset clears a lockout. **No self-service recovery — two Admins required at install** | **Accepted** |
 | [0041](adr/0041-backup-key-recovery.md) | A key this PC can't unlock is explained, never a crash, and **never silently replaced**; the Settings screen takes the key back from the printed **recovery sheet**; "start a new key" is deliberate, behind step-up, and warns that older offsite backups stay locked. Amends ADR-0037 §5 | **Accepted** |
 | [0042](adr/0042-several-khatas-on-one-number.md) | **Several Khatas on one phone number** — one person keeps separate Khatas (home, office, a brother's), told apart by an optional **label** ("Ali Raza (Home)"); name+label unique per number; each Khata its own limit; a confirmed number carries over (`same_number`), WhatsApp agreement never does; every money message names the Khata. Amends ADR-0013 §1/§3 and ADR-0030 §6 | **Accepted** |
+| [0043](adr/0043-product-spreadsheet-import.md) | Product spreadsheet import: staged rows, the owner chooses between differing same-name rows, prices rows without one, "Add to stock" all-or-nothing, worklist, undo. **Amended by 0044** (paisa kept) **and 0048** (barcodes imported) | **Accepted** |
+| [0044](adr/0044-paisa-in-product-prices.md) | Paisa kept in product prices, not rounded | **Accepted** |
+| [0045](adr/0045-round-the-bill-not-the-line.md) | Round the bill, not the line | **Superseded by 0046** |
+| [0046](adr/0046-exact-amounts-and-store-style-receipt.md) | Exact amounts everywhere; the store-style receipt | **Accepted** |
+| [0047](adr/0047-nothing-sells-from-an-empty-shelf.md) | Every product capped at its stock; the till never creates a product. **§1 superseded by 0049; §2 has one exception, 0050** | **Accepted (amended)** |
+| [0048](adr/0048-barcodes-in-the-product-import.md) | The import reads an optional **Barcode** column as text; a barcode not attached is listed with why, never lost; same-name rows' barcodes go to the kept product; barcodes **found online are attached but flagged** until scanned on the shelf; undo removes them; **UPC-A and its 13-digit form are one barcode** | **Accepted** |
+| [0049](adr/0049-uncounted-products-sell.md) | A **never-counted product sells** again (ADR-0025 §3–4 restored): shortfall booked "found at the till"; counted products stay capped | **Accepted** |
+| [0050](adr/0050-pricing-a-parked-item-at-the-till.md) | Scanning a parked import row's barcode asks for a price; an **Admin approves at the till** with name + password, the product is created with its barcode and sold | **Accepted** |
 
 (Historical rule, now satisfied: no ADR could move to **Accepted** until the Phase 0
 grill session had run. It ran on 2026-09-10; ADR-0017 onward are ordinary Phase-N
@@ -1369,6 +1377,62 @@ This list grows as new cases are found.
 ## 6. Session changelog
 
 *Reverse-chronological. Newest first.*
+
+### 2026-12-15 — Session 40: barcodes in the import, sell before counting, price at the till
+
+**Why:** Haseeb Ahsan (works with the client) rebuilt the client's product list with a barcode on
+every row — 559 real (158 survived Excel, 401 found online), 7,391 new `200…` shop codes, 3,725
+extra catalogue products (561 without a price) — and asked, through GitHub issue #1 and an
+emailed pack (`SUKOON_CHANGES_SPEC.md`), for Sukoon to import them and sell the same day. His
+agent tests our commits against the real file. The pack's CSVs stay on the developer's machine,
+outside the repo.
+
+**Decisions (the developer, 2026-12-15), each written before the code:**
+- **ADR-0048** — barcodes in the import (amends ADR-0043 §1, §2, §5).
+- **ADR-0049** — a never-counted product sells (supersedes ADR-0047 §1; restores ADR-0025 §3–4).
+- **ADR-0050** — an Admin prices a parked import row at the till (ADR-0047 §2, one exception).
+- Git: session 39's fix committed to `main` (`72f7a87`) first; this work on `feat/barcode-import`
+  with a PR "Refs #1", an exception to the trunk-only habit so Haseeb's agent can test a commit.
+
+**Built:** `catalog_import_row` gains `barcode`, `barcode_unverified`, `barcode_note`,
+`barcode_product_id` (migration `3f6eee5a8608`, additive). Barcodes are checked at upload and
+again at "Add to stock", created in bulk in the same transaction; same-name copies give theirs
+to the kept product; a review-screen list **Barcodes not attached**; worklist filter **Check
+barcode**; undo deletes or deactivates them. `inventory_service.compute_barcode_variants` makes a
+UPC-A code and its 13-digit form one barcode in every lookup and duplicate check. The till: a
+never-counted line reads "Not counted yet" and is uncapped, checkout books the shortfall "found at
+the till" (the code ADR-0047 removed, restored); a scanned parked barcode opens a price prompt an
+Admin approves with name + password (`POST /till/price`). Spec §C: **Print shop-code labels**
+by category, 480 labels per PDF (measured: ~20 ms and ~10 KB a label; 7,391 at once would be
+~2.5 min and 70 MB).
+
+**Measured on the real pack, fresh migrated database, through the real routes:**
+- `TEST_FIRST_20_items.csv`: 20 products, every barcode exact (`017273502551`, `094922849281`
+  keep their `0`); `42631637`, `788821150189` and `0788821150189`, `2000000000015`,
+  `017273502551` scan to the right product and price; three sold with no stock counted.
+- `TEST_CATALOG_5_items.csv`: 3 products, 2 parked; scanning `8961014021585` asks for a price; an
+  Admin priced it, it went in the cart, the next scan was an ordinary sale, and it sold.
+- Full file (11,675 rows): upload 3.8 s, "Add to stock" 6.1 s. **10,743 products, 581 parked,
+  349 rows in 170 same-name groups waiting for the owner's choice, 2 identical copies merged;
+  10,745 barcodes attached, none lost; 394 flagged to check.** Ten random scans all right.
+  These differ from the pack README's "7,950 + 3,164, 561 parked": 33 shop items have no price
+  (20 parked, 13 inside choice groups), and ADR-0043 imports a differing same-name group only
+  after the owner chooses.
+
+**Found in the pack, posted to issue #1 for Haseeb to regenerate:** book-ISBN barcodes (978/979)
+including `9789695098097` on a shop item; junk catalogue names still present; two absurd prices
+(PediaSure 850 g at Rs 70, Ensure 850 g at Rs 61.4).
+
+**Tests:** ADR-0047's three "uncounted can't sell" tests rewritten for ADR-0049 (counted-at-zero
+still refused); 29 new integration tests (`test_barcode_import.py`, one runs only with
+`SUKOON_BARCODE_PACK` pointing at the real file) and 16 pure ones.
+
+**Open, with triggers:** a delivery (stock-in) ends "never counted", so a delivery onto a shelf
+that already held stock can under-cap the till (ADR-0049, Alternatives) — revisit if the shop
+reports false "out of stock" after deliveries. `matched` barcodes ring up their product until
+checked — the **Check barcode** list is the to-do.
+
+---
 
 ### 2026-11-09 — Session 39: the client's import refused his own product list
 

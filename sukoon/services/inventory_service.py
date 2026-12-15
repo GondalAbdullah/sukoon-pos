@@ -304,7 +304,7 @@ def list_products(
                 Product.sku.ilike(like),
                 Product.id.in_(
                     db.select(ProductBarcode.product_id).where(
-                        ProductBarcode.barcode == q
+                        ProductBarcode.barcode.in_(compute_barcode_variants(q))
                     )
                 ),
             )
@@ -537,20 +537,40 @@ class BarcodeMatch:
     unit_price_paisa: int
 
 
+def compute_barcode_variants(code: str) -> list[str]:
+    """The code as written, then its UPC-A/EAN-13 twin (ADR-0048 §6): a 12-digit numeric code
+    with one leading ``0`` added, or a 13-digit one starting ``0`` with it removed. Scanners
+    send UPC-A either way. Nothing else is normalised."""
+    clean = (code or "").strip()
+    if not clean:
+        return []
+    if clean.isdigit() and len(clean) == 12:
+        return [clean, "0" + clean]
+    if clean.isdigit() and len(clean) == 13 and clean.startswith("0"):
+        return [clean, clean[1:]]
+    return [clean]
+
+
+def find_barcode(code: str, *, active_only: bool = False) -> ProductBarcode | None:
+    """The ``product_barcode`` row for ``code`` or its twin; the exact form wins."""
+    variants = compute_barcode_variants(code)
+    if not variants:
+        return None
+    stmt = db.select(ProductBarcode).where(ProductBarcode.barcode.in_(variants))
+    if active_only:
+        stmt = stmt.where(ProductBarcode.is_active.is_(True))
+    rows = {r.barcode: r for r in db.session.scalars(stmt)}
+    return next((rows[v] for v in variants if v in rows), None)
+
+
 def resolve_barcode(code: str) -> BarcodeMatch | None:
     """The resolver chain from ADR-0009/0005:
-    1. an active ``product_barcode`` exact match  -> product + effective price
+    1. an active ``product_barcode`` match, exact or its UPC-A/EAN-13 twin (ADR-0048 §6)
+       -> product + effective price
     2. registered code parsers                    -> empty in v1
     3. nothing                                     -> None (a calm not-found)
     """
-    clean = (code or "").strip()
-    if not clean:
-        return None
-    row = db.session.scalar(
-        db.select(ProductBarcode).where(
-            ProductBarcode.barcode == clean, ProductBarcode.is_active.is_(True)
-        )
-    )
+    row = find_barcode(code, active_only=True)
     if row is None:
         return None
     product = db.session.get(Product, row.product_id)
@@ -563,11 +583,8 @@ def resolve_barcode(code: str) -> BarcodeMatch | None:
 
 
 def barcode_exists(code: str) -> bool:
-    return bool(
-        db.session.scalar(
-            db.select(ProductBarcode.id).where(ProductBarcode.barcode == (code or "").strip())
-        )
-    )
+    """True if ``code`` or its UPC-A/EAN-13 twin is already a barcode (ADR-0048 §6)."""
+    return find_barcode(code) is not None
 
 
 def assign_barcode(

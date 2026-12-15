@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Shop-code labels — Sukoon{% endblock %}
+{% block heading %}Shop-code labels{% endblock %}
+{% block subheading %}{{ batch.filename }}{% endblock %}
+{% block content %}
+{# Spec §C: products with no maker barcode were given a 200… shop code in the file. Print their
+   labels a shelf (category) at a time on the A4 sheet (ADR-0010). #}
+<p class="mb-4"><a href="{{ url_for('catalog_import.review', import_id=batch.id) }}" class="text-sm font-semibold">&larr; Check the import</a></p>
+
+{% if not counts %}
+  <div class="card p-8 text-center text-sm text-muted">No product from this import carries a shop code (a barcode starting 200).</div>
+{% else %}
+<p class="text-sm text-muted mb-4 max-w-2xl">These products have no maker's barcode, so the file gave each one a shop code.
+   Print a category's labels, stick them on the shelf edge or the pack, and the till scans them.
+   Each PDF holds up to {{ per_pdf }} labels ({{ per_pdf // 24 }} sheets).</p>
+<div class="panel overflow-hidden max-w-3xl">
+  <table class="table text-sm">
+    <thead><tr><th>Category</th><th class="text-right">Labels</th><th>Print</th></tr></thead>
+    <tbody>
+    {% for cid, name, n in counts %}
+      <tr>
+        <td class="font-semibold">{{ name }}</td>
+        <td class="text-right">{{ '{:,}'.format(n) }}</td>
+        <td class="flex flex-wrap gap-2">
+          {% for start in range(0, n, per_pdf) %}
+            <form method="post" action="{{ url_for('catalog_import.shop_code_labels_pdf', import_id=batch.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="category_id" value="{{ 'none' if cid is none else cid }}">
+              <input type="hidden" name="start" value="{{ start }}">
+              <button type="submit" class="btn-ghost !py-1.5 !px-3 text-xs">
+                {% if n > per_pdf %}{{ start + 1 }}–{{ [start + per_pdf, n] | min }}{% else %}Print {{ n }}{% endif %}
+              </button>
+            </form>
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

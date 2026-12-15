@@ -13,7 +13,7 @@
 
 <div id="worklist">
 <div class="flex flex-wrap items-center gap-2 mb-4">
-  {% for key, label in [('no_barcode', 'No barcode yet'), ('needs_completing', 'Needs completing'), ('all', 'All imported')] %}
+  {% for key, label in [('no_barcode', 'No barcode yet'), ('check_barcode', 'Check barcode'), ('needs_completing', 'Needs completing'), ('all', 'All imported')] %}
     <a href="{{ url_for('catalog_import.worklist', import_id=batch.id, show=key, q=q or None) }}"
        class="{{ 'btn-primary' if show == key else 'btn-ghost' }} !py-2 !px-4 text-sm">
       {{ label }} <span class="ml-1 opacity-80">{{ '{:,}'.format(counts[key]) }}</span>
@@ -59,6 +59,9 @@
         <td>
           {% if has_barcode(p) %}
             <div class="text-xs text-muted mb-1">{% for b in p.barcodes if b.is_active %}{{ b.barcode }}{{ ', ' if not loop.last }}{% endfor %}</div>
+            {% set online = barcode_to_check(p) %}
+            {# ADR-0048 §4: found online, not on the shop's list — scan the pack to confirm it #}
+            {% if online %}<div class="text-[11px] text-amber font-semibold mb-1">{{ online }} was found online — scan the pack to check it</div>{% endif %}
           {% endif %}
           <input type="text" name="barcode" form="{{ fid }}" autocomplete="off" class="field !py-1.5 wl-barcode"
                  placeholder="{{ 'Add another' if has_barcode(p) else 'Scan here' }}">

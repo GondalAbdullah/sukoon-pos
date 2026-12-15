@@ -7,7 +7,7 @@ import re
 import pytest
 
 from sukoon.extensions import db
-from sukoon.models import Customer, Sale
+from sukoon.models import Customer, Sale, StockMovement
 from sukoon.seed import seed_invoice_counter
 from sukoon.services import inventory_service as inv
 from tests.conftest import CASHIER_PASSWORD
@@ -115,13 +115,16 @@ def test_an_unknown_code_says_so_and_offers_nothing_to_create(till):
 def test_a_name_matching_several_products_lists_them_to_choose(till, milk, seeded):
     juice = inv.create_product(name="Shezan Mango Juice", sell_price_paisa=5_000)
     jam = inv.create_product(name="Shezan Apple Jam", sell_price_paisa=22_000)
+    squash = inv.create_product(name="Shezan Lemon Squash", sell_price_paisa=30_000)
     inv.apply_stock_movement(product=juice, movement_type="stock_in", quantity_milli=4_000,
-                             reason="in", user_id=seeded["admin"].id)  # jam: none in stock
+                             reason="in", user_id=seeded["admin"].id)
+    _counted(jam, 0, seeded["admin"])  # jam: counted, none on the shelf; squash: never counted
     resp = _add(till, code="shezan")
     text = resp.get_data(as_text=True)
-    assert "2 products match “shezan” — choose one" in text
+    assert "3 products match “shezan” — choose one" in text
     assert "Shezan Mango Juice" in text and "4 unit in stock" in text
     assert "Shezan Apple Jam" in text and "Out of stock" in text
+    assert "Shezan Lemon Squash" in text and "Not counted yet" in text  # ADR-0049
     with till.session_transaction() as s:
         assert s.get("cart", []) == []  # nothing added until one is chosen
     _add(till, product_id=juice.id)
@@ -129,6 +132,8 @@ def test_a_name_matching_several_products_lists_them_to_choose(till, milk, seede
     resp = _add(till, product_id=jam.id)  # the disabled button is not the control
     assert "Shezan Apple Jam is out of stock." in resp.get_data(as_text=True)
     assert _cart_qty(till) == [1_000]
+    _add(till, product_id=squash.id)  # never counted: it can be chosen (ADR-0049)
+    assert _cart_qty(till) == [1_000, 1_000]
 
 
 def test_a_barcode_resolves_to_its_product(till, milk, seeded):
@@ -443,13 +448,36 @@ def test_a_weight_past_the_level_is_refused_naming_whats_left(till, atta, seeded
     assert _cart_qty(till) == [1_500, None]
 
 
-def test_a_never_counted_product_with_no_stock_cannot_be_added(till, seeded):
-    """ADR-0047 §1: 0 in stock means none to sell, counted or not."""
+def test_a_never_counted_product_sells_and_the_shortfall_is_found_at_the_till(till, seeded):
+    """ADR-0049 (restoring ADR-0025 §3): nobody has said how many exist, so 0 means unknown."""
     soap = inv.create_product(name="Bulk-entered Soap", sell_price_paisa=10_000)  # no stock_in
     resp = _add(till, product_id=soap.id)
+    assert _cart_qty(till) == [1_000]
+    assert "Not counted yet" in resp.get_data(as_text=True)
+    till.post("/till/line/0", data={"op": "inc"})  # not capped
+    _add(till, code="Bulk-entered Soap")  # by name too
+    assert _cart_qty(till) == [3_000]
+    resp = till.post("/till/checkout", data={"payment_method": "cash", "amount_tendered": "300"},
+                     follow_redirects=True)
+    assert b"Sale complete" in resp.data
+    db.session.expire(soap)
+    assert soap.stock_quantity_milli == 0
+    found = db.session.query(StockMovement).filter_by(
+        product_id=soap.id, reference_type=inv.FOUND_AT_TILL).all()
+    assert [m.quantity_delta_milli for m in found] == [3_000]
+    assert soap.id not in inv.counted_product_ids([soap.id])  # still never counted
+    _add(till, product_id=soap.id)
+    assert _cart_qty(till) == [1_000]  # and still sells
+
+
+def test_a_counted_product_with_no_stock_cannot_be_added(till, seeded):
+    """ADR-0047 §1 still holds once a product is counted (ADR-0049)."""
+    soap = inv.create_product(name="Counted Soap", sell_price_paisa=10_000)
+    _counted(soap, 0, seeded["admin"])
+    resp = _add(till, product_id=soap.id)
     assert _cart_qty(till) == []
-    assert "Bulk-entered Soap is out of stock." in resp.get_data(as_text=True)
-    resp = _add(till, code="Bulk-entered Soap")  # typing its name is refused the same way
+    assert "Counted Soap is out of stock." in resp.get_data(as_text=True)
+    _add(till, code="Counted Soap")  # typing its name is refused the same way
     assert _cart_qty(till) == []
 
 

@@ -46,7 +46,7 @@ def test_an_upload_stages_rows_and_makes_no_products(seeded):
     assert db.session.query(Product).count() == 0
     assert imp.compute_summary(batch) == {
         "total": 8, "ready": 4, "choose_rows": 2, "choose_groups": 1, "needs_price": 1,
-        "skipped": 1, "imported": 0}
+        "skipped": 1, "imported": 0, "barcodes_not_attached": 0}
 
 
 def test_add_to_stock_makes_products_from_ready_rows_only(seeded):

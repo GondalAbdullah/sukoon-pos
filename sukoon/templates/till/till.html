@@ -69,14 +69,44 @@
       <button type="submit" class="btn-ghost">Add</button>
     </form>
 
+    {% if parked %}
+    {# ADR-0050: the scanned barcode is in an import, waiting for its selling price. An Admin
+       standing here prices it with their own name and password; it then goes in the cart. #}
+    <form method="post" action="{{ url_for('till.price_parked') }}" id="parked"
+          hx-post="{{ url_for('till.price_parked') }}" hx-select="#till-body" hx-select-oob="#topbar-sub,#flashes"
+          hx-target="#till-body" hx-swap="outerHTML"
+          class="card mt-4 p-5 border border-amber/40">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="row_id" value="{{ parked.id }}">
+      <div class="text-sm font-bold mb-1">{{ parked.name }} isn't priced yet.</div>
+      <div class="text-xs text-muted mb-3">Barcode {{ parked.barcode }}. Enter the selling price; an Admin approves it with their own password.</div>
+      <div class="grid grid-cols-2 gap-2 mb-2">
+        <label class="text-xs font-semibold">Selling price, Rs
+          <input type="number" name="sell_price" min="0.01" step="0.01" required autocomplete="off" class="field !py-2 !text-sm mt-1"></label>
+        <label class="text-xs font-semibold">Cost price, Rs <span class="text-muted font-normal">(optional)</span>
+          <input type="number" name="cost_price" min="0" step="0.01" autocomplete="off" class="field !py-2 !text-sm mt-1"></label>
+        <input type="text" name="approver" autocomplete="off" class="field !py-2 !text-sm"
+               placeholder="Admin name" value="{{ current_user.name if is_admin_approver else '' }}">
+        <input type="password" name="approver_password" autocomplete="off" class="field !py-2 !text-sm"
+               placeholder="Password">
+      </div>
+      <div class="flex justify-end gap-3">
+        <a href="{{ url_for('till.index') }}" class="text-xs font-semibold text-muted self-center">Cancel</a>
+        <button type="submit" class="btn-primary !py-2 !px-4 text-sm">Price it &amp; add</button>
+      </div>
+    </form>
+    {% endif %}
+
     {% if pick %}
     {# ADR-0047 §2: a typed name matched several products — choose one. Nothing is created at the
-       till: a product that isn't in the catalogue is added by an Admin in Stock. #}
+       till: a product that isn't in the catalogue is added by an Admin in Stock. A product nobody
+       has counted can be chosen whatever its level reads (ADR-0049). #}
     <div class="card mt-4 p-5 border border-teal-tint2" id="pick">
       <div class="text-sm font-bold mb-3">{{ pick.total }} products match “{{ pick.query }}” — choose one</div>
       <div class="flex flex-col divide-y divide-hairline">
         {% for p in pick.matches %}
-          {% set out = p.stock_quantity_milli <= 0 %}
+          {% set uncounted = p.id not in counted_ids %}
+          {% set out = not uncounted and p.stock_quantity_milli <= 0 %}
           <form method="post" action="{{ url_for('till.add') }}"
                 hx-post="{{ url_for('till.add') }}" hx-select="#till-body" hx-select-oob="#topbar-sub,#flashes"
                 hx-target="#till-body" hx-swap="outerHTML"
@@ -86,7 +116,7 @@
             <div class="flex-1 min-w-0">
               <div class="text-sm font-semibold truncate {{ 'text-faint' if out }}">{{ p.name }}</div>
               <div class="text-xs {{ 'text-coral font-semibold' if out else 'text-muted' }}">
-                {{ 'Out of stock' if out else p.stock_quantity_milli | qty(p.unit_label) ~ ' in stock' }}
+                {{ 'Not counted yet' if uncounted else ('Out of stock' if out else p.stock_quantity_milli | qty(p.unit_label) ~ ' in stock') }}
               </div>
             </div>
             <div class="text-sm font-bold whitespace-nowrap {{ 'text-faint' if out }}">{{ p.sell_price_paisa | rupees }}</div>
@@ -129,6 +159,7 @@
             <div class="text-[14.5px] font-semibold truncate">{{ row.name }}</div>
             <div class="text-[11.5px] text-muted mt-0.5">{{ row.unit_price_paisa | rupees }} / {{ row.unit_label }}</div>
             {% if stock[i].at_limit %}<div class="text-[11px] text-amber font-semibold mt-0.5">That's all of it — {{ stock[i].level_milli | qty(row.unit_label) }} in stock</div>{% endif %}
+            {% if stock[i].uncounted %}<div class="text-[11px] text-muted mt-0.5">Not counted yet</div>{% endif %}
           </div>
           <div class="stepper">
             <form method="post" action="{{ url_for('till.update_line', index=i) }}"
@@ -174,6 +205,7 @@
             <div class="flex-1 min-w-0">
               <div class="text-[14.5px] font-semibold truncate">{{ row.name }}</div>
               <div class="text-[11.5px] text-muted mt-0.5">{{ row.unit_price_paisa | rupees }} / {{ row.unit_label }}</div>
+              {% if stock[i].uncounted %}<div class="text-[11px] text-muted mt-0.5">Not counted yet</div>{% endif %}
             </div>
 
             <template x-if="!open">

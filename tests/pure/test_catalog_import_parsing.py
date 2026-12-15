@@ -7,12 +7,15 @@ import pytest
 from scripts.prepare_product_import import prepare
 from sukoon.services.catalog_import_service import (
     ImportFileError,
+    compute_barcode,
+    compute_barcode_notes,
     compute_initial_statuses,
     compute_price_paisa,
     compute_threshold_milli,
     decode_upload,
     parse_rows,
 )
+from sukoon.services.inventory_service import compute_barcode_variants
 
 # --- the prepare script (§1) ------------------------------------------------------------
 
@@ -162,3 +165,53 @@ def test_copies_that_differ_wait_for_the_owner():
 def test_a_row_without_a_price_needs_one_and_a_row_without_a_name_is_skipped():
     assert _statuses("Ghee,Food,10,\n,Food,1,2\n") == [
         ("needs_price", None), ("skipped", "No name")]
+
+
+# --- the Barcode column (ADR-0048) -------------------------------------------------------
+
+@pytest.mark.parametrize("header", ["Barcode", "BARCODE", "  barcode "])
+def test_the_barcode_header_reads_in_any_case_or_spacing(header):
+    rows = parse_rows(f"{header},Name,Selling Price\n017273502551,Mustard,290\n")
+    assert rows[0].barcode == "017273502551"  # text: the leading 0 survives
+
+
+@pytest.mark.parametrize(
+    "cell", ["8.96E+12", "8.96e12", "896E12", "8961014021585.0", "12 34", "x" * 33])
+def test_a_cell_that_is_not_a_barcode_is_flagged_not_stored(cell):
+    code, damaged = compute_barcode(cell)
+    assert code is None and damaged == cell[:40]
+
+
+@pytest.mark.parametrize("cell", ["42631637", "017273502551", "SK-000123", " 2000000000015 "])
+def test_a_plain_code_is_kept_as_written(cell):
+    assert compute_barcode(cell) == (cell.strip(), None)
+
+
+def test_barcode_source_matched_flags_it_and_price_source_is_ignored():
+    rows = parse_rows("Barcode,Name,Selling Price,Barcode Source,Price Source\n"
+                      "788821150189,Masala,110,matched,shop\n2000000000015,Sugar,30,shop-code,shop\n")
+    assert [r.barcode_unverified for r in rows] == [True, False]
+
+
+@pytest.mark.parametrize(("code", "variants"), [
+    ("788821150189", ["788821150189", "0788821150189"]),
+    ("0788821150189", ["0788821150189", "788821150189"]),
+    ("8961014021585", ["8961014021585"]),  # 13 digits, no leading 0: no twin
+    ("42631637", ["42631637"]),
+    ("SK-000123", ["SK-000123"]),
+    ("", []),
+])
+def test_upc_a_and_ean_13_twins(code, variants):
+    assert compute_barcode_variants(code) == variants
+
+
+def test_barcode_notes_keep_the_first_of_a_repeated_code_and_name_the_taken_one():
+    rows = parse_rows("Barcode,Name,Selling Price\n"
+                      "788821150189,One,1\n0788821150189,Two,1\n42631637,Three,1\n8.96E+12,Four,1\n")
+    notes = compute_barcode_notes(rows, {"42631637": "Shelf Item"})
+    assert notes == [
+        ("788821150189", None),
+        (None, "Barcode 0788821150189 also on line 2 — not attached"),
+        (None, "Barcode 42631637 already on Shelf Item"),
+        (None, "Barcode damaged in the file (8.96E+12) — not attached"),
+    ]

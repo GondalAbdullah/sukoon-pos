@@ -1,6 +1,7 @@
 # 0047 — Nothing Sells From an Empty Shelf; No Products Created at the Till
 
 Status: **Accepted**
+Amended by: [ADR-0049](0049-uncounted-products-sell.md) (2026-12-15) — §1 superseded: a never-counted product sells again, its shortfall booked "found at the till"; [ADR-0050](0050-pricing-a-parked-item-at-the-till.md) (2026-12-15) — §2: one exception, an Admin may price a parked import row at the till
 Date: 2026-10-29
 Phase: post-release (1.2.0)
 Supersedes: [ADR-0025](0025-stock-limits-at-the-till.md) §3–§4 (never-counted products uncapped, "found at the till"), [ADR-0011](0011-catalog-onboarding.md) §2–§3 (scan-as-you-go, provisional products created at the till)

@@ -32,9 +32,10 @@ from flask import (
 from flask_login import current_user, login_required
 
 from sukoon.extensions import db
-from sukoon.models import Customer, Product, Sale
+from sukoon.models import CatalogImportRow, Customer, Product, Sale
 from sukoon.routes.guards import permission_required
 from sukoon.services import auth_service, khata_service, ledger, money, pricing, sales_service
+from sukoon.services import catalog_import_service as imp
 from sukoon.services import inventory_service as inv
 from sukoon.services.auth_service import role_has_permission
 from sukoon.services.receipts import service as receipts
@@ -130,17 +131,19 @@ def _till_customer() -> Customer | None:
     return customer
 
 
-# --- stock limits (ADR-0025, ADR-0047) -------------------------------------------
+# --- stock limits (ADR-0025, ADR-0047, ADR-0049) -------------------------------------
 
 def _fmt_qty(milli: int, unit: str) -> str:
     return f"{milli / 1000:g} {unit}"
 
 
-def _room_milli(cart: list[dict], product: Product, *, exclude: int | None = None) -> int:
+def _room_milli(cart: list[dict], product: Product, *, exclude: int | None = None) -> int | None:
     """How much more of ``product`` the cart may take: its stock level less what the cart
-    already holds. Every product is capped — a level of 0 means none to sell, counted or
-    not (ADR-0047 §1, replacing ADR-0025 §3). ``exclude`` leaves one row out of the sum,
-    for re-setting that row's own quantity."""
+    already holds — or None when nobody has ever counted it, so a 0 means "unknown", not
+    "none" (ADR-0049, restoring ADR-0025 §3). ``exclude`` leaves one row out of the sum, for
+    re-setting that row's own quantity."""
+    if product.id not in inv.counted_product_ids([product.id]):
+        return None
     in_cart = sum(
         r["quantity_milli"] or 0
         for i, r in enumerate(cart)
@@ -188,13 +191,28 @@ def index():
         matches, total = inv.list_products(query=pick_query, limit=_PICK_LIMIT)
         pick = {"query": pick_query, "matches": matches, "total": total}
 
-    # ADR-0025 / ADR-0047: what the + button and the weigh box may still take, per row.
+    # ADR-0050: a scanned barcode found a parked import row — ask for its price.
+    parked = None
+    parked_id = request.args.get("price", type=int)
+    if parked_id:
+        row = db.session.get(CatalogImportRow, parked_id)
+        if row is not None and row.status == "needs_price":
+            parked = row
+
+    # ADR-0025 / ADR-0049: what the + button and the weigh box may still take, per row.
+    # A never-counted product is not capped.
+    counted = inv.counted_product_ids(
+        [line.product.id for line in lines] + [p.id for p in (pick or {}).get("matches", [])])
     in_cart: dict[int, int] = {}
     for row in kept:
         pid = row["product_id"]
         in_cart[pid] = in_cart.get(pid, 0) + (row["quantity_milli"] or 0)
     stock = []
     for row, line in zip(kept, lines, strict=True):
+        if line.product.id not in counted:
+            stock.append({"capped": False, "at_limit": False, "room_milli": None,
+                          "uncounted": True})
+            continue
         room = line.product.stock_quantity_milli - in_cart[line.product.id]
         stock.append({
             "capped": True,
@@ -228,6 +246,8 @@ def index():
         summary=summary,
         line_totals=summary.line_totals_paisa,
         pick=pick,
+        counted_ids=counted,
+        parked=parked,
         terminal_label=_terminal_label(),
     )
 
@@ -263,21 +283,82 @@ def add():
         resolved = _resolve(code)
 
     if resolved is None:
-        # ADR-0047 §2: nothing is created at the till any more. Several matches -> pick one;
-        # none -> say so (an Admin adds new products in Stock).
+        # ADR-0047 §2: nothing is created at the till. Several matches -> pick one; a barcode
+        # waiting in an import for its price -> an Admin may price it here (ADR-0050); none ->
+        # say so (an Admin adds new products in Stock).
         if code and inv.list_products(query=code, limit=2)[1] > 1:
             return redirect(url_for("till.index", pick=code))
+        parked = imp.find_parked_row(code) if code else None
+        if parked is not None:
+            return redirect(url_for("till.index", price=parked.id))
         flash(f"Nothing in the catalogue matches “{code}”." if code
               else "Scan an item or type its name.", "error")
         return redirect(url_for("till.index"))
 
     product, unit_price, barcode_id = resolved
-    room = _room_milli(_cart(), product)
-    # a sealed pack needs a whole unit of room; a loose item just needs some left
-    if room <= 0 or (not product.allows_fractional and room < 1000):
-        _refuse_no_room(product)
+    if not _has_room(product):
         return redirect(url_for("till.index"))
     _add_to_cart(product, unit_price, barcode_id)
+    return redirect(url_for("till.index"))
+
+
+def _has_room(product: Product) -> bool:
+    """Room for one more of ``product``; refuses by name (flash) when there isn't."""
+    room = _room_milli(_cart(), product)
+    # a sealed pack needs a whole unit of room; a loose item just needs some left
+    if room is not None and (room <= 0 or (not product.allows_fractional and room < 1000)):
+        _refuse_no_room(product)
+        return False
+    return True
+
+
+@bp.route("/price", methods=["POST"])
+@login_required
+@permission_required("sale.ring")
+def price_parked():
+    """An Admin at the counter prices an import row that was waiting for its price; it becomes
+    a product with its barcode and goes in the cart (ADR-0050). The approver's own name and
+    password, as for a credit-limit override (ADR-0014); wrong passwords count to lockout."""
+    row = db.session.get(CatalogImportRow, request.form.get("row_id", type=int) or 0)
+    if row is None or row.status != "needs_price":
+        flash("That item has already been priced — scan it again.", "error")
+        return redirect(url_for("till.index"))
+    back = url_for("till.index", price=row.id)
+    sell = _rupees_to_paisa(request.form.get("sell_price"))
+    cost = _rupees_to_paisa(request.form.get("cost_price"))
+    if not sell or sell <= 0:
+        flash("Enter a selling price above Rs 0.", "error")
+        return redirect(back)
+    approver = (request.form.get("approver") or "").strip()
+    if not approver:
+        flash("An Admin's name and password are needed to price it.", "error")
+        return redirect(back)
+    try:
+        admin = auth_service.authenticate(
+            approver, request.form.get("approver_password", ""), datetime.now(UTC),
+            max_attempts=current_app.config["LOGIN_MAX_ATTEMPTS"],
+            lockout_minutes=current_app.config["LOGIN_LOCKOUT_MINUTES"],
+        )
+    except auth_service.AuthError:
+        db.session.commit()  # keep the failed-attempt count
+        flash("That Admin name or password didn't match.", "error")
+        return redirect(back)
+    if not (role_has_permission(admin.role, "catalog.manage")
+            and role_has_permission(admin.role, "product.edit_price")):
+        flash("Only an Admin can price an item.", "error")
+        return redirect(back)
+    try:
+        product = imp.price_parked_row(row, sell_price_paisa=sell, cost_price_paisa=cost,
+                                       approved_by_user_id=admin.id)
+    except inv.InventoryError as exc:
+        flash(str(exc), "error")
+        return redirect(back)
+    match = inv.resolve_barcode(row.barcode) if row.barcode else None
+    if _has_room(product):
+        _add_to_cart(product, product.sell_price_paisa,
+                     match.product_barcode.id if match is not None else None)
+    flash(f"{product.name} priced at {money.format_rupees(product.sell_price_paisa)}, "
+          f"approved by {admin.name}.", "info")
     return redirect(url_for("till.index"))
 
 
@@ -314,7 +395,7 @@ def _over_room(cart: list[dict], index: int, row: dict, milli: int) -> bool:
     if product is None:
         return False
     room = _room_milli(cart, product, exclude=index)
-    if milli <= room:
+    if room is None or milli <= room:
         return False
     if room <= 0:
         _refuse_no_room(product)

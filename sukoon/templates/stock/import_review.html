@@ -34,6 +34,7 @@
   {% endif %}
   {% if summary.imported %}
     <a href="{{ url_for('catalog_import.worklist', import_id=batch.id) }}" class="btn-ghost">Scan barcodes &amp; correct</a>
+    <a href="{{ url_for('catalog_import.shop_code_labels', import_id=batch.id) }}" class="btn-ghost">Print shop-code labels</a>
   {% endif %}
 </div>
 
@@ -71,16 +72,24 @@
 </div>
 {% endif %}
 
-{% if needs_price %}
-<h2 class="text-base font-bold mb-1">Need a selling price</h2>
-<p class="text-sm text-muted mb-3">A product can't be sold without a price. Type one, or skip the row.</p>
+{% if needs_price or price_q %}
+<h2 id="price" class="text-base font-bold mb-1">Need a selling price</h2>
+<p class="text-sm text-muted mb-3">A product can't be sold without a price. Type one, or skip the row.
+   Rows with a barcode can also be priced at the till when a customer brings one.</p>
+<form method="get" action="{{ url_for('catalog_import.review', import_id=batch.id) }}#price" class="flex items-center gap-3 mb-3">
+  <input type="text" name="price_q" value="{{ price_q }}" autocomplete="off" placeholder="Find by name or scan a barcode"
+         class="field !py-2 w-72">
+  <button type="submit" class="btn-ghost !py-2 !px-4 text-sm">Find</button>
+  {% if price_q %}<a href="{{ url_for('catalog_import.review', import_id=batch.id) }}#price" class="text-xs font-semibold text-muted">Show all</a>{% endif %}
+</form>
+{% if not needs_price %}<p class="text-sm text-muted mb-8">No row waiting for a price matches “{{ price_q }}”.</p>{% else %}
 <div class="panel overflow-hidden mb-8">
   <table class="table text-sm">
     <thead><tr><th>Name</th><th>Category</th><th class="text-right">Cost</th><th class="w-[260px]">Selling price, Rs</th><th class="w-20"></th></tr></thead>
     <tbody>
     {% for r in needs_price %}
       <tr>
-        <td class="font-semibold">{{ r.name }} <span class="text-xs text-muted">line {{ r.line_no }}</span></td>
+        <td class="font-semibold">{{ r.name }} <span class="text-xs text-muted">line {{ r.line_no }}{% if r.barcode %} · {{ r.barcode }}{% endif %}</span></td>
         <td>{{ r.category_name or '—' }}</td>
         <td class="text-right">{{ r.cost_price_paisa | rupees }}</td>
         <td>
@@ -96,6 +105,26 @@
             <button type="submit" class="text-xs font-semibold text-muted">Skip</button>
           </form>
         </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+
+{% if not_attached %}
+{# ADR-0048 §2: a barcode is never dropped silently — every one not attached is listed, with why. #}
+<h2 class="text-base font-bold mb-1">Barcodes not attached</h2>
+<p class="text-sm text-muted mb-3">These rows import without the barcode in the file. Scan the right one on the worklist later.</p>
+<div class="panel overflow-hidden mb-8">
+  <table class="table text-sm">
+    <thead><tr><th>Name</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for r in not_attached %}
+      <tr>
+        <td class="font-semibold">{{ r.name }} <span class="text-xs text-muted">line {{ r.line_no }}</span></td>
+        <td class="text-muted">{{ r.barcode_note }}</td>
       </tr>
     {% endfor %}
     </tbody>

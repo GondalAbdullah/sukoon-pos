@@ -2,6 +2,7 @@
 
 Status: **Accepted**
 Amended by: [ADR-0044](0044-paisa-in-product-prices.md) (2026-10-28) — §3: the file's paisa are kept exactly, not rounded to the rupee
+Amended by: [ADR-0048](0048-barcodes-in-the-product-import.md) (2026-12-15) — §1: an optional Barcode column is imported; §2: barcodes not attached are listed; §5: undo removes them
 Date: 2026-10-28
 Phase: post-release (1.2.0)
 Depends on: [ADR-0007](0007-money-rounding.md), [ADR-0008](0008-authentication-and-access-control.md), [ADR-0011](0011-catalog-onboarding.md), [ADR-0012](0012-product-field-requirements.md), [ADR-0019](0019-phase-2-authorization.md)

@@ -313,8 +313,27 @@ def test_everything_is_exact_to_the_paisa(counter, user, chana):
 
 # --- nothing sells from nothing (ADR-0047, replacing ADR-0025 §3) ------------------------
 
-def test_a_never_counted_product_with_no_stock_is_refused(counter, user):
+def test_a_never_counted_product_books_its_shortfall_as_found_at_the_till(counter, user):
+    """ADR-0049: the sale goes through; the level ends at zero, never below."""
     biscuits = inv.create_product(name="Local Biscuits", sell_price_paisa=8_000)
+    sale = sales_service.record_sale(
+        lines=[CartLine(product=biscuits, quantity_milli=2_000, unit_price_paisa=8_000,
+                        quantity_source="stepper")],
+        payment_method="cash", user_id=user.id, now=JAN_2026,
+    )
+    moves = db.session.query(StockMovement).filter_by(product_id=biscuits.id).order_by(
+        StockMovement.id).all()
+    assert [(m.movement_type, m.quantity_delta_milli, m.reference_type) for m in moves] == [
+        ("stock_in", 2_000, inv.FOUND_AT_TILL), ("sale", -2_000, "sale")]
+    assert sale.invoice_number in moves[0].reason
+    db.session.expire(biscuits)
+    assert biscuits.stock_quantity_milli == 0
+
+
+def test_a_counted_product_with_no_stock_is_refused(counter, user):
+    biscuits = inv.create_product(name="Local Biscuits", sell_price_paisa=8_000)
+    inv.apply_stock_movement(product=biscuits, movement_type="correction", quantity_milli=0,
+                             reason="count", user_id=user.id)
     with pytest.raises(inv.InsufficientStockError, match="Local Biscuits"):
         sales_service.record_sale(
             lines=[CartLine(product=biscuits, quantity_milli=1_000, unit_price_paisa=8_000,
@@ -322,7 +341,8 @@ def test_a_never_counted_product_with_no_stock_is_refused(counter, user):
             payment_method="cash", user_id=user.id, now=JAN_2026,
         )
     assert db.session.query(Sale).count() == 0
-    assert db.session.query(StockMovement).filter_by(product_id=biscuits.id).count() == 0
+    assert db.session.query(StockMovement).filter_by(
+        product_id=biscuits.id, movement_type="sale").count() == 0
 
 
 def test_two_loose_lines_cannot_together_take_more_than_is_in_stock(counter, user):
