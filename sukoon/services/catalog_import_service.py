@@ -82,13 +82,42 @@ def compute_threshold_milli(raw: str | None) -> int | None:
     return value * 1000 if value >= 0 else None
 
 
+_WORKBOOK_SIGNATURES = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0")  # .xlsx (zip), old .xls (OLE)
+_DELIMITERS = (",", ";", "\t")
+
+
 def decode_upload(data: bytes) -> str:
-    """UTF-8 (with or without Excel's byte-order mark); Windows-1252 if a file was saved by an
-    older Excel. Never fails on a stray byte — a mangled character beats a refused file."""
+    """UTF-8 (with or without Excel's byte-order mark); UTF-16 if Excel saved it as "Unicode
+    Text"; Windows-1252 if a file was saved by an older Excel. Never fails on a stray byte — a
+    mangled character beats a refused file. An Excel workbook is refused by name (ADR-0043:
+    no .xlsx reading), since its bytes would otherwise surface as a baffling column error."""
+    if data.startswith(_WORKBOOK_SIGNATURES):
+        raise ImportFileError(
+            "This is an Excel workbook, not a CSV file. In Excel choose File → Save As, pick "
+            "“CSV UTF-8 (Comma delimited) (*.csv)”, and upload that file.")
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return data.decode("cp1252", errors="replace")
+
+
+def _header_index(header: list[str]) -> dict[str, int]:
+    index: dict[str, int] = {}
+    for i, col in enumerate(header):
+        key = _COLUMNS.get(tidy(col).lower())
+        if key and key not in index:
+            index[key] = i
+    return index
+
+
+def _choose_delimiter(first_line: str) -> str:
+    """Comma, or semicolon / tab — what Excel writes when Windows' list separator isn't a
+    comma, or for "Text (Tab delimited)". The one that finds the most Sukoon columns wins."""
+    def found(sep: str) -> int:
+        return len(_header_index(next(csv.reader([first_line], delimiter=sep), [])))
+    return max(_DELIMITERS, key=found)  # ties keep the comma (first)
 
 
 @dataclass(frozen=True)
@@ -112,22 +141,30 @@ class ParsedRow:
 
 
 def parse_rows(text: str) -> list[ParsedRow]:
-    reader = csv.reader(io.StringIO(text))
+    try:
+        return _parse_rows(text)
+    except csv.Error as exc:  # e.g. a stray quote; a refusal, never a crash
+        raise ImportFileError(
+            "This file can't be read as a CSV product list. Open it in Excel and save it "
+            "again as “CSV UTF-8 (Comma delimited) (*.csv)”.") from exc
+
+
+def _parse_rows(text: str) -> list[ParsedRow]:
+    first_line = text.split("\n", 1)[0]
+    reader = csv.reader(io.StringIO(text), delimiter=_choose_delimiter(first_line))
     header = next(reader, None)
     if not header:
         raise ImportFileError("The file is empty.")
-    index: dict[str, int] = {}
-    for i, col in enumerate(header):
-        key = _COLUMNS.get(tidy(col).lower())
-        if key and key not in index:
-            index[key] = i
+    index = _header_index(header)
     missing = [label for label, key in (("Name", "name"), ("Selling Price", "sell"))
                if key not in index]
     if missing:
+        seen = ", ".join(f"“{tidy(c)[:40]}”" for c in header[:8] if tidy(c)) or "nothing"
         raise ImportFileError(
             "This doesn't look like a Sukoon product file: no "
-            + " or ".join(f"“{m}”" for m in missing) + " column. The columns are "
-            "Name, Category, Cost Price, Selling Price, Low Stock Level.")
+            + " or ".join(f"“{m}”" for m in missing) + " column. The first row reads "
+            + seen + "; it should be Name, Category, Cost Price, Selling Price, "
+            "Low Stock Level.")
 
     def cell(record: list[str], key: str) -> str:
         i = index.get(key)

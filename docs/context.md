@@ -1370,6 +1370,30 @@ This list grows as new cases are found.
 
 *Reverse-chronological. Newest first.*
 
+### 2026-11-09 — Session 39: the client's import refused his own product list
+
+**Report:** on 1.2.0 the client's upload to Stock → Import failed with *"This doesn't look like
+a Sukoon product file: no “Name” or “Selling Price” column"* — though his columns were exactly
+right. The file itself was not sent to us; the cause below is reproduced, not observed.
+
+**Cause:** `parse_rows` only split on commas. The prepared CSV is comma-separated, so the client
+almost certainly opened it in Excel and saved it again. Reproduced: a **semicolon** CSV (Excel's
+choice when the Windows list separator is `;`), a **tab-delimited** text file, and an **.xlsx**
+workbook each give exactly that message — the header reads as one column, so *both* required
+columns are "missing", and the message just repeated the names he already had. Also found:
+Excel's **"Unicode Text" (UTF-16)** crashed the parser with an uncaught `csv.Error` (a server
+error page, not a message).
+
+**Fix (`catalog_import_service`):** the separator is chosen from the header row (comma,
+semicolon or tab — whichever finds the most Sukoon columns; ties keep comma); UTF-16 is decoded;
+an Excel workbook (`.xlsx`/`.xls` signature) is refused by name with how to save it as CSV
+(ADR-0043 still rules out reading `.xlsx`); any `csv.Error` becomes a plain refusal; a
+missing-column refusal now quotes what the first row actually reads, so the next report says
+what the file contained. 9 new tests; **822 pass**, `ruff` clean. **Not yet released** — needs a
+1.2.1 build and the upgrade-over-installed-data proof before it goes to the client.
+
+---
+
 ### 2026-10-29 — Session 38 (cont. 6): Sukoon 1.2.0 released
 
 - **Commits:** `5d7df5e` (the work) and `ffeca6f` (version 1.2.0), pushed to `main`; tag `v1.2.0`.

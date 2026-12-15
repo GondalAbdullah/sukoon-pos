@@ -100,6 +100,46 @@ def test_a_file_that_is_not_a_product_list_is_refused_plainly(text, words):
         parse_rows(text)
 
 
+# --- what Excel writes when the owner re-saves the list (client report, 1.2.0) ---------
+
+_HEADER = ["Name", "Category", "Cost Price", "Selling Price", "Low Stock Level"]
+_ROW = ["Dalda 1kg", "Ghee", "540.50", "560", "5"]
+
+
+@pytest.mark.parametrize("sep", [",", ";", "\t"], ids=["comma", "semicolon", "tab"])
+def test_a_list_saved_with_any_excel_separator_reads(sep):
+    rows = parse_rows(sep.join(_HEADER) + "\r\n" + sep.join(_ROW) + "\r\n")
+    assert [(r.name, r.category, r.cost_price_paisa, r.sell_price_paisa,
+             r.low_stock_threshold_milli) for r in rows] == [
+        ("Dalda 1kg", "Ghee", 54050, 56000, 5000)]
+
+
+def test_a_comma_file_whose_names_hold_semicolons_stays_comma():
+    rows = parse_rows("Name,Selling Price\n\"Tea; green\",120\n")
+    assert rows[0].name == "Tea; green"
+
+
+def test_excel_unicode_text_utf16_reads():
+    data = ("\t".join(_HEADER) + "\r\n" + "\t".join(_ROW) + "\r\n").encode("utf-16")
+    assert parse_rows(decode_upload(data))[0].sell_price_paisa == 56000
+
+
+@pytest.mark.parametrize("magic", [b"PK\x03\x04", b"\xd0\xcf\x11\xe0"], ids=["xlsx", "xls"])
+def test_an_excel_workbook_is_refused_with_how_to_save_it_as_csv(magic):
+    with pytest.raises(ImportFileError, match="Excel workbook.*CSV UTF-8"):
+        decode_upload(magic + b"\x00" * 64)
+
+
+def test_a_missing_column_refusal_shows_what_the_first_row_actually_reads():
+    with pytest.raises(ImportFileError, match="“Item Name”, “Price”"):
+        parse_rows("Item Name,Price\nGhee,120\n")
+
+
+def test_an_unreadable_csv_is_a_refusal_not_a_crash():
+    with pytest.raises(ImportFileError, match="can't be read"):
+        parse_rows("Name,Selling Price\nGh\ree,120\n")
+
+
 # --- duplicates (§2) ---------------------------------------------------------------------
 
 def _statuses(csv_text):
