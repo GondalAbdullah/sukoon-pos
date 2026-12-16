@@ -12,8 +12,8 @@ work session, not just every phase.
 |---|---|
 | **Phase** | **Phase 6 — Reports & Dashboard — functionally complete** (session 27, [ADR-0034](adr/0034-phase-6-reporting-policy.md); DoD §4m; no gate in the spec). **Phase 7 — Windows Packaging & Offline Installable App — next, opening with a scheduled `grill-with-docs` session.** Phase 5 closed 2026-09-15 (real send under O-23). |
 | **Status** | **Session 27:** Phase 6 built — Insights dashboard, five reports (sales, estimated profit, stock value, low stock, outstanding credit) with CSV and PDF exports, Admin only; profit estimated at today's cost prices with coverage stated; every figure checked against a hand-calculated scenario; 10,000-sale performance test. 497 tests. **Session 26:** Phase 5 built against ADR-0027…0033 in three parts — queue/consent/rules, Meta adapter/key store/scheduler, screens — 475 tests, and an end-to-end browser run where the real background worker in `python -m sukoon.run` sent a credit-sale notice by itself (fake provider). Three real bugs found by the tests and fixed (§6). **Session 25:** the Phase 5 `grill-with-docs` session ran on the session-24 proposal — 26 questions, 7 ADRs (0027–0033), O-20 resolved, O-18's trigger sharpened, O-23 opened for Meta facts that must be checked when the account exists. **Session 23:** Phase 4 built — customers with duplicate-number and in-person confirmation (ADR-0013), a single ledger writer that sales, refunds and payments all go through, full/partial/over-payments, credit limits with Admin approval at the till (ADR-0014), overdue flags (ADR-0015), month statements on shop time with an A4 PDF, the Khata screen, and a Khata picker replacing the till's raw customer ID. 363 tests pass; verified in real Chrome. **Session 22:** the client answered O-21/O-22 — shop timezone (ADR-0024) and stock limits at the till (ADR-0025) built; along the way found and fixed a latent bug (items created at the till could never be sold) and B9 (htmx swaps silently dropped every till error message). **Session 21:** a bug sweep driven by the developer's own walkthrough screenshots — 8 real bugs fixed and verified in a real browser (session 21 changelog), plus a plain-language field manual at `docs/field-manual.html` (untracked). Phase 3.5 built out sessions 13–19 (toolchain, Login, Till, Sale Complete, terminal ID, Stock, Refunds, landing page, htmx pass — §4i), then the Design System §13 DoD side-by-side (session 20, §4j) — fresh screenshots of every screen plus an actually-rendered receipt PDF against all 9 reference images, not a documentation exercise. Found and fixed three real issues (two undersized/no-hover buttons, a receipt footer line that ran off the page, fixed with real word-wrapping + regression tests) and restored two missing Login details. One genuine tension between ADR-0006 (prototype pixel-fidelity) and the Design System's written 44px touch-target rule was put to the client rather than picked unilaterally: **keep the prototype-exact stepper size, no change** — recorded with rationale. **Phase 3.5 is now formally closed.** `ruff` clean, **245 tests green, 95% coverage**. |
-| **Last session** | 2026-12-17 (session 41 — **Sukoon 1.2.1 released**, tag `v1.2.1`: barcodes in the import ADR-0048, uncounted products sell ADR-0049, price at the till ADR-0050; the upgrade proven over the VM's 1.2.0 shop data) |
-| **Next action** | **Send the client 1.2.1:** `Sukoon-Setup-1.2.1.exe` (SHA-256 `35a22e17…8df3`, the developer's `dist/installer/`), `docs/handover/Sukoon-Upgrade-to-1.2.1.pdf`, Haseeb's pack **v3** CSV and his two test sheets (developer's machine only — the repo is public; see `docs/handover/README.md`). **Ask back:** the shelf-check results (30 Y/N) and whether every label on the test sheet scans; tell Haseeb. Then revise the owner's manual for 1.2.1's stock rule. Still open: the O-25 test-print photo; O-23 (WhatsApp), O-27 (acceptance). |
+| **Last session** | 2026-12-17 (session 42 — **Sukoon 1.2.2 released**, tag `v1.2.2`: a deactivated barcode no longer rings up its product, found by the developer's end-to-end test of 1.2.1; 1.2.1 itself was never sent) |
+| **Next action** | **Send the client 1.2.2:** `Sukoon-Setup-1.2.2.exe` (SHA-256 `faa11698…eccd`, the developer's `dist/installer/`), `docs/handover/Sukoon-Upgrade-to-1.2.2.pdf`, Haseeb's pack **v3** CSV and his two test sheets (developer's machine only — the repo is public; see `docs/handover/README.md`). **Ask back:** the shelf-check results (30 Y/N) and whether every label on the test sheet scans; tell Haseeb. Then revise the owner's manual for 1.2.x's stock rule. Still open: the O-25 test-print photo; O-23 (WhatsApp), O-27 (acceptance). |
 
 ## 2. Decisions made so far
 
@@ -1377,6 +1377,36 @@ This list grows as new cases are found.
 ## 6. Session changelog
 
 *Reverse-chronological. Newest first.*
+
+### 2026-12-17 — Session 42: the developer's end-to-end test found a bug; Sukoon 1.2.2
+
+**Found by the developer** following a step-by-step test of 1.2.1 in the VM (step 33): after
+replacing Nestle Milk Pak's online barcode `8961008219561` with `test123` on the worklist, scanning
+`8961008219561` still added the Milk Pak. The worklist had switched it off correctly
+(`is_active = 0`); the till's `resolve_barcode` found nothing; but the till then falls back to
+`list_products`, whose barcode match ignored `is_active`, and it found exactly one product.
+**Reproduced before fixing**, on a throwaway database, with Stock's own Deactivate button: the same on
+1.2.0's code (a temporary worktree of `v1.2.0`) — any deactivated barcode has rung up its product
+this way since 1.0, against ADR-0009. 1.2.1 made it matter: ADR-0048 §4 (a wrong online code
+replaced) and §5 (undo) rely on switching barcodes off.
+
+**Fix (`3b9da56`):** `list_products` matches active barcodes only; names and SKUs unchanged (a
+deactivated code is no longer found by Stock's search either). Three tests, shown failing without
+the fix. Linux 883 passed. Version `73f082a`; tag `v1.2.2`. **1.2.1 was never sent to the client.**
+
+**Release:** Windows — the five affected test files only (130 passed), not the full 37-minute suite:
+the only change since 1.2.1's full Windows run is this one-line query and its tests. Installer
+`Sukoon-Setup-1.2.2.exe`, 30.3 MB, SHA-256 `faa1169866ad35c63aecf840069155a478e951320fea9ba26b787efde3b9eccd`.
+**Upgraded over the VM's 1.2.1** holding the developer's test session (v3 import, 10,766 products,
+19 sales): no migration (none was needed), all 22 tables' row counts and every total identical, and
+on that data `8961008219561` now finds nothing while `test123` and the name search still find the
+Milk Pak. Sheet `Sukoon-Upgrade-to-1.2.2.pdf` (1.2.1's, renumbered).
+
+**A lesson for checks, not the product:** a plain file copy of `sukoon.db` misses changes still in
+`sukoon.db-wal` (6 MB on the VM) and showed a stale database; copy with SQLite's backup API, as
+Sukoon's own `backup.py` already does.
+
+---
 
 ### 2026-12-17 — Session 41 (cont.): Sukoon 1.2.1 released
 

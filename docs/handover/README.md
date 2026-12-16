@@ -2,16 +2,18 @@
 
 ## Upgrading a shop already running 1.2.0 (the client's case, as of 2026-12-17)
 
+**Send 1.2.2, not 1.2.1.** 1.2.1 was never sent; 1.2.2 fixes a switched-off barcode still ringing up its product.
+
 Send these:
 
 | Item | Where it is |
 |---|---|
-| `Sukoon-Setup-1.2.1.exe` | built on the Windows VM at `dist\installer\`; a copy in the developer's `dist/installer/` (gitignored). 30.3 MB, SHA-256 `35a22e179d4758e406de3e9282bc382df339ab3fdaa6fe5d219356871b238df3` |
-| **The upgrade sheet** | **[Sukoon-Upgrade-to-1.2.1.pdf](Sukoon-Upgrade-to-1.2.1.pdf)**, 2 pages: what's new (barcodes in the import, items sell before they are counted, an Admin prices an unpriced item at the counter, shop-code labels), the steps, importing (choose in the 123 same-name groups; delete the copy *without* a barcode of an item he already had), checking barcodes found online, printing labels at 100%. Source: [upgrade-to-1.2.1.html](upgrade-to-1.2.1.html); `node docs/handover/render-upgrade.js` |
+| `Sukoon-Setup-1.2.2.exe` | built on the Windows VM at `dist\installer\`; a copy in the developer's `dist/installer/` (gitignored). 30.3 MB, SHA-256 `faa1169866ad35c63aecf840069155a478e951320fea9ba26b787efde3b9eccd` |
+| **The upgrade sheet** | **[Sukoon-Upgrade-to-1.2.2.pdf](Sukoon-Upgrade-to-1.2.2.pdf)**, 2 pages: what's new (barcodes in the import, items sell before they are counted, an Admin prices an unpriced item at the counter, shop-code labels), the steps, importing (choose in the 123 same-name groups; delete the copy *without* a barcode of an item he already had), checking barcodes found online, printing labels at 100%. Source: [upgrade-to-1.2.2.html](upgrade-to-1.2.2.html); `node docs/handover/render-upgrade.js` |
 | The product list with barcodes | Haseeb's pack **version 3**, `sukoon-products-import-WITH-BARCODES.csv` (11,597 rows) — **on the developer's machine only** (the repository is public). Tell the client not to open it in Excel. |
 | Haseeb's client tests | `1_SHELF_CHECK_SHEET.pdf` (30 barcodes found online, scanned against the real packs) and `2_LABEL_TEST_SHEET.pdf` (24 shop-code labels, print at 100%) — on the developer's machine; valid **only with version 3** of the product file. |
 
-A shop still on **1.1.0** can go straight to 1.2.1 (both migrations run); send the 1.2.0 sheet's
+A shop still on **1.1.0** can go straight to 1.2.2 (both migrations run); send the 1.2.0 sheet's
 Shop details and test-print steps too — [Sukoon-Upgrade-to-1.2.0.pdf](Sukoon-Upgrade-to-1.2.0.pdf).
 The owner's manual still describes 1.2.0's stock rule ("0 in stock can't be sold"); the upgrade
 sheet supersedes it until the manual is revised.
@@ -20,7 +22,7 @@ sheet supersedes it until the manual is revised.
 
 | Item | Where it is |
 |---|---|
-| `Sukoon-Setup-1.2.1.exe` | built on the Windows VM at `dist\installer\` |
+| `Sukoon-Setup-1.2.2.exe` | built on the Windows VM at `dist\installer\` |
 | The install checklist | [install-checklist.md](install-checklist.md) — print it |
 | **The owner's manual** | **[Sukoon-Owner-Manual.pdf](Sukoon-Owner-Manual.pdf)** — the single document the client is sent. 32 pages, install to daily use. Source: [sukoon-owner-manual.html](sukoon-owner-manual.html) |
 | The owner's guide | [owner-guide.md](owner-guide.md) — print it and leave it at the counter |
