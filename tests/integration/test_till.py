@@ -143,6 +143,26 @@ def test_a_barcode_resolves_to_its_product(till, milk, seeded):
         assert s["cart"][0]["product_id"] == milk.id
 
 
+def test_a_deactivated_barcode_rings_nothing_up(till, milk, seeded):
+    """Found by the developer testing 1.2.1 in the VM: a barcode switched off on the worklist
+    still added its product, through the till's fallback search. It had done so since 1.0 for
+    a barcode deactivated in Stock (ADR-0009)."""
+    code = inv.assign_barcode(product=milk, code="8961008219561", user_id=seeded["admin"].id)
+    inv.deactivate_barcode(code)
+    resp = _add(till, code="8961008219561")
+    with till.session_transaction() as s:
+        assert s.get("cart", []) == []
+    assert "Nothing in the catalogue matches" in resp.get_data(as_text=True)
+
+
+def test_a_deactivated_barcode_does_not_stop_the_name_search(till, milk, seeded):
+    code = inv.assign_barcode(product=milk, code="8961008219561", user_id=seeded["admin"].id)
+    inv.deactivate_barcode(code)
+    _add(till, code="Olpers Milk")
+    with till.session_transaction() as s:
+        assert s["cart"][0]["product_id"] == milk.id
+
+
 # --- loose goods (ADR-0005) ---------------------------------------
 
 def test_a_loose_item_is_added_needing_a_weight(till, atta):

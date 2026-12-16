@@ -302,9 +302,13 @@ def list_products(
             db.or_(
                 Product.name.ilike(like),
                 Product.sku.ilike(like),
+                # an *active* barcode only: a deactivated one (a promo ended, a wrong code
+                # replaced, an undone import) must not identify a product — at the till this
+                # search is the fallback after resolve_barcode (ADR-0009, ADR-0048 §4–§5)
                 Product.id.in_(
                     db.select(ProductBarcode.product_id).where(
-                        ProductBarcode.barcode.in_(compute_barcode_variants(q))
+                        ProductBarcode.barcode.in_(compute_barcode_variants(q)),
+                        ProductBarcode.is_active.is_(True),
                     )
                 ),
             )

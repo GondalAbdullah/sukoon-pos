@@ -148,6 +148,14 @@ def test_search_matches_name_sku_and_barcode(app, user):
     assert inv.list_products(query="nonsense")[1] == 0
 
 
+def test_search_ignores_a_deactivated_barcode(app, user):
+    p = _mk(name="Tapal Danedar Tea")
+    code = inv.assign_barcode(product=p, code="8964000111222", user_id=user.id)
+    inv.deactivate_barcode(code)
+    assert inv.list_products(query="8964000111222")[1] == 0  # a retired code identifies nothing
+    assert inv.list_products(query="danedar")[1] == 1  # the name still finds it
+
+
 # --- low stock (Phase 2 required test: fires exactly at the boundary) ---
 
 def test_low_stock_list_fires_exactly_at_threshold(app, user):
