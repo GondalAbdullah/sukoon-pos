@@ -1,24 +1,26 @@
 # Handover — what goes to the shop, and what must not
 
-## Upgrading a shop already running 1.1.0 (the client's case, as of 2026-10-29)
+## Upgrading a shop already running 1.2.0 (the client's case, as of 2026-12-17)
 
 Send these:
 
 | Item | Where it is |
 |---|---|
-| `Sukoon-Setup-1.2.0.exe` | built on the Windows VM at `dist\installer\`; a copy in the developer's `dist/installer/` (gitignored). SHA-256 `1caf906bbbd0389ce515fcf38dcb5163d6e1d035462dec61bdf9937a0ae061ff` |
-| **The upgrade sheet** | **[Sukoon-Upgrade-to-1.2.0.pdf](Sukoon-Upgrade-to-1.2.0.pdf)**, 2 pages: what's new, **stock must be entered before items sell**, the steps (incl. Settings → Shop details and a test print with width rulers), importing the product list, and what to do if it fails. Source: [upgrade-to-1.2.0.html](upgrade-to-1.2.0.html); `node docs/handover/render-upgrade.js` |
-| **The owner's manual** | **[Sukoon-Owner-Manual.pdf](Sukoon-Owner-Manual.pdf)**: updated for 1.2.0 (import, paisa, the till's stock rule and pick list, the receipt and Shop details). Worth resending. |
-| The prepared product list | `docs/import/sukoon-products-import.csv` — **on the developer's machine only** (the repository is public). Regenerate with `python scripts/prepare_product_import.py Grocery_Items_list.csv docs/import/sukoon-products-import.csv --categories docs/import/category-mapping.csv` |
+| `Sukoon-Setup-1.2.1.exe` | built on the Windows VM at `dist\installer\`; a copy in the developer's `dist/installer/` (gitignored). 30.3 MB, SHA-256 `35a22e179d4758e406de3e9282bc382df339ab3fdaa6fe5d219356871b238df3` |
+| **The upgrade sheet** | **[Sukoon-Upgrade-to-1.2.1.pdf](Sukoon-Upgrade-to-1.2.1.pdf)**, 2 pages: what's new (barcodes in the import, items sell before they are counted, an Admin prices an unpriced item at the counter, shop-code labels), the steps, importing (choose in the 123 same-name groups; delete the copy *without* a barcode of an item he already had), checking barcodes found online, printing labels at 100%. Source: [upgrade-to-1.2.1.html](upgrade-to-1.2.1.html); `node docs/handover/render-upgrade.js` |
+| The product list with barcodes | Haseeb's pack **version 3**, `sukoon-products-import-WITH-BARCODES.csv` (11,597 rows) — **on the developer's machine only** (the repository is public). Tell the client not to open it in Excel. |
+| Haseeb's client tests | `1_SHELF_CHECK_SHEET.pdf` (30 barcodes found online, scanned against the real packs) and `2_LABEL_TEST_SHEET.pdf` (24 shop-code labels, print at 100%) — on the developer's machine; valid **only with version 3** of the product file. |
 
-A shop still on **1.0.0** can go straight to 1.2.0 (both migrations run); send the 1.1.0 sheet's
-"reprint the recovery sheet" step too — [Sukoon-Upgrade-to-1.1.0.pdf](Sukoon-Upgrade-to-1.1.0.pdf).
+A shop still on **1.1.0** can go straight to 1.2.1 (both migrations run); send the 1.2.0 sheet's
+Shop details and test-print steps too — [Sukoon-Upgrade-to-1.2.0.pdf](Sukoon-Upgrade-to-1.2.0.pdf).
+The owner's manual still describes 1.2.0's stock rule ("0 in stock can't be sold"); the upgrade
+sheet supersedes it until the manual is revised.
 
 ## What to take on install day
 
 | Item | Where it is |
 |---|---|
-| `Sukoon-Setup-1.2.0.exe` | built on the Windows VM at `dist\installer\` |
+| `Sukoon-Setup-1.2.1.exe` | built on the Windows VM at `dist\installer\` |
 | The install checklist | [install-checklist.md](install-checklist.md) — print it |
 | **The owner's manual** | **[Sukoon-Owner-Manual.pdf](Sukoon-Owner-Manual.pdf)** — the single document the client is sent. 32 pages, install to daily use. Source: [sukoon-owner-manual.html](sukoon-owner-manual.html) |
 | The owner's guide | [owner-guide.md](owner-guide.md) — print it and leave it at the counter |

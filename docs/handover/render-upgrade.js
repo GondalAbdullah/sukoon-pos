@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 
 const HERE = __dirname;
-const VERSION = process.argv[2] || "1.2.0";
+const VERSION = process.argv[2] || "1.2.1";
 const SRC = "file://" + path.join(HERE, `upgrade-to-${VERSION}.html`);
 const OUT = path.join(HERE, `Sukoon-Upgrade-to-${VERSION}.pdf`);
 const CHROME =
