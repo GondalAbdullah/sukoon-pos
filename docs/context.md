@@ -12,8 +12,8 @@ work session, not just every phase.
 |---|---|
 | **Phase** | **Phase 6 — Reports & Dashboard — functionally complete** (session 27, [ADR-0034](adr/0034-phase-6-reporting-policy.md); DoD §4m; no gate in the spec). **Phase 7 — Windows Packaging & Offline Installable App — next, opening with a scheduled `grill-with-docs` session.** Phase 5 closed 2026-09-15 (real send under O-23). |
 | **Status** | **Session 27:** Phase 6 built — Insights dashboard, five reports (sales, estimated profit, stock value, low stock, outstanding credit) with CSV and PDF exports, Admin only; profit estimated at today's cost prices with coverage stated; every figure checked against a hand-calculated scenario; 10,000-sale performance test. 497 tests. **Session 26:** Phase 5 built against ADR-0027…0033 in three parts — queue/consent/rules, Meta adapter/key store/scheduler, screens — 475 tests, and an end-to-end browser run where the real background worker in `python -m sukoon.run` sent a credit-sale notice by itself (fake provider). Three real bugs found by the tests and fixed (§6). **Session 25:** the Phase 5 `grill-with-docs` session ran on the session-24 proposal — 26 questions, 7 ADRs (0027–0033), O-20 resolved, O-18's trigger sharpened, O-23 opened for Meta facts that must be checked when the account exists. **Session 23:** Phase 4 built — customers with duplicate-number and in-person confirmation (ADR-0013), a single ledger writer that sales, refunds and payments all go through, full/partial/over-payments, credit limits with Admin approval at the till (ADR-0014), overdue flags (ADR-0015), month statements on shop time with an A4 PDF, the Khata screen, and a Khata picker replacing the till's raw customer ID. 363 tests pass; verified in real Chrome. **Session 22:** the client answered O-21/O-22 — shop timezone (ADR-0024) and stock limits at the till (ADR-0025) built; along the way found and fixed a latent bug (items created at the till could never be sold) and B9 (htmx swaps silently dropped every till error message). **Session 21:** a bug sweep driven by the developer's own walkthrough screenshots — 8 real bugs fixed and verified in a real browser (session 21 changelog), plus a plain-language field manual at `docs/field-manual.html` (untracked). Phase 3.5 built out sessions 13–19 (toolchain, Login, Till, Sale Complete, terminal ID, Stock, Refunds, landing page, htmx pass — §4i), then the Design System §13 DoD side-by-side (session 20, §4j) — fresh screenshots of every screen plus an actually-rendered receipt PDF against all 9 reference images, not a documentation exercise. Found and fixed three real issues (two undersized/no-hover buttons, a receipt footer line that ran off the page, fixed with real word-wrapping + regression tests) and restored two missing Login details. One genuine tension between ADR-0006 (prototype pixel-fidelity) and the Design System's written 44px touch-target rule was put to the client rather than picked unilaterally: **keep the prototype-exact stepper size, no change** — recorded with rationale. **Phase 3.5 is now formally closed.** `ruff` clean, **245 tests green, 95% coverage**. |
-| **Last session** | 2026-12-15 (session 40 — **barcode import for 1.2.1**, issue #1 with Haseeb Ahsan: ADR-0048/0049/0050, branch `feat/barcode-import`; session 39's import fix committed to `main` as `72f7a87`) |
-| **Next action** | **Wait for `[haseeb-agent] TEST RESULT` on issue #1** for the PR's commit; fix what fails. When it passes: merge `feat/barcode-import` into `main`, build **1.2.1** (it also carries session 39's Excel-CSV fix) and prove the upgrade over installed 1.2.0 data before tagging (the Windows VM routine). Ask Haseeb to fix the pack's data problems posted on issue #1 (ISBN codes, junk names, two absurd prices). Still open from 1.2.0: the O-25 test-print photo; O-23 (WhatsApp), O-27 (acceptance). |
+| **Last session** | 2026-12-16 (session 41 — Haseeb's PASS on issue #1, pack version 3 verified, five review fixes, PR #2 merged into `main`; **1.2.1 not yet built**) |
+| **Next action** | **Release 1.2.1** (developer's go-ahead first): bump the version, build on the Windows VM, upgrade the VM's installed 1.2.0 *with data* and check Sukoon starts, then tag `v1.2.1`; write the client's upgrade sheet (import pack **v3**; after import, choose one row in each of the 123 same-name groups, about 10 minutes). The developer sends the client the installer, the v3 CSV and Haseeb's two test sheets (shelf check, label test — print at 100%). Still open: the O-25 test-print photo; O-23 (WhatsApp), O-27 (acceptance). |
 
 ## 2. Decisions made so far
 
@@ -1377,6 +1377,37 @@ This list grows as new cases are found.
 ## 6. Session changelog
 
 *Reverse-chronological. Newest first.*
+
+### 2026-12-16 — Session 41: Haseeb's PASS, version 3 checked, review fixes, merge
+
+**Haseeb's agent tested `65a74a8`: PASS** (issue #1) — 873 tests; every one of the 10,758 imported
+barcodes resolved to the right product at the file's price; owner choice simulated for all 123
+groups: 10,881 products, 11,062 barcodes, none lost. He agreed to leave the delivery stock-limit
+point (ADR-0049) until the client hits it.
+
+**Version 3 of the pack** (11,597 rows; on the developer's machine only) fixes our findings: no
+978/979 or online `2…` codes, the junk names gone, ARY prices over Rs 5,000 no longer divided by
+100 (PediaSure 850 g Rs 7,000, Ensure 850 g Rs 6,140). Checked here, not taken on trust: every
+check digit valid, no repeats; the 7,950 shop items have the same names and prices as v2; only
+47 rows changed, all inside the 49 same-name groups with one price (made identical so Sukoon
+merges them), no price changed. Fresh database through the real routes: **10,758 products, 535
+parked, 255 rows in 123 groups to choose, 49 merged, 10,807 barcodes attached, 0 not attached,
+395 flagged** — Haseeb's numbers exactly. The client test sheets (30 shelf-check items, 24 shop-code
+labels) match v3; the label sheet is valid only with v3 (shop codes were renumbered).
+
+**Migration over a populated 1.2.0 database** (local): existing import rows kept, new columns
+empty, foreign-key check clean. The Windows-VM installer upgrade is still owed at release.
+
+**Code review of PR #2** (`/code-review medium`) — five real findings, fixed with a test each:
+a same-name copy repeating its barcode was wrongly listed "not attached"; a till-priced item could
+record another product's barcode on its sale line; long names pushed the price off shop-code
+labels (caption now shortens the name, keeps the price); a different code scanned on the worklist
+switched the online one off silently (now said); confirming one online code cleared every flag
+on the product (now only the scanned code). ADR-0048 §2/§4 updated. One finding **not taken**:
+reading `8961000123456.0` as a barcode — the same Excel conversion drops leading zeros, so it
+stays "damaged" rather than guessed.
+
+---
 
 ### 2026-12-15 — Session 40: barcodes in the import, sell before counting, price at the till
 

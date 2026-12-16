@@ -206,6 +206,7 @@ def test_scanning_a_different_pack_replaces_the_online_barcode(client, admin):
     masala = _product("Biryani Masala 60g")
     page = _save(client, masala, barcode="788821150196").get_data(as_text=True)
     assert "barcode 788821150196 attached" in page
+    assert "The barcode found online (788821150189) was switched off" in page  # said, not silent
     db.session.expire_all()
     assert _codes(masala) == ["788821150196"]
     assert inv.resolve_barcode("788821150189") is None  # the wrong one no longer rings it up
@@ -393,3 +394,45 @@ def test_shop_code_labels_are_listed_by_category_and_print(client, admin):
 def test_a_cashier_cannot_print_shop_code_labels(client, login, seeded):
     login("T1", CASHIER_PASSWORD)
     assert client.get("/stock/import/1/labels").status_code == 403
+
+
+# --- review fixes, 2026-12-16 --------------------------------------------------------------
+
+def test_a_same_name_copy_with_the_same_barcode_is_not_listed_as_lost(seeded):
+    batch = _import(seeded, HEADER + "42631637,Copy Item,Food,10,20,1,original,shop\n"
+                                     "42631637,Copy Item,Food,10,20,1,original,shop\n")
+    imp.add_ready_to_stock(batch, user_id=seeded["admin"].id)
+    assert _codes(_product("Copy Item")) == ["42631637"]
+    assert imp.rows_barcode_not_attached(batch) == []
+    assert imp.compute_summary(batch)["barcodes_not_attached"] == 0
+
+
+def test_confirming_one_online_barcode_leaves_the_others_to_check(client, admin):
+    _upload(client, HEADER + "8964000176955,Twin Online,Food,10,20,1,matched,shop\n"
+                             "6261149033166,Twin Online,Food,10,20,1,matched,shop\n")
+    product = _product("Twin Online")
+    assert sorted(imp.barcodes_to_check(product)) == ["6261149033166", "8964000176955"]
+    page = _save(client, product, barcode="8964000176955").get_data(as_text=True)
+    assert "Barcode found online confirmed." in page
+    assert imp.barcodes_to_check(product) == ["6261149033166"]  # not scanned: still flagged
+    assert imp.compute_worklist_counts(imp.get_import(1))["check_barcode"] == 1
+
+
+def test_a_priced_row_whose_barcode_is_taken_is_not_sold_against_the_other_product(till, parked,
+                                                                                     seeded):
+    other = inv.create_product(name="Other Ketchup", sell_price_paisa=100)
+    taken = inv.assign_barcode(product=other, code="8961014021585", user_id=seeded["admin"].id)
+    _price(till, parked)
+    ketchup = _product("Tomato Ketchup 500 g")
+    assert ketchup is not None and ketchup.barcodes == []  # listed, not attached
+    with till.session_transaction() as s:
+        line = s["cart"][0]
+    assert line["product_id"] == ketchup.id and line["product_barcode_id"] != taken.id
+    assert line["product_barcode_id"] is None
+
+
+def test_a_long_name_never_pushes_the_price_off_a_label():
+    from sukoon.routes.catalog_import import _CAPTION_MAX, _label_caption
+    caption = _label_caption("Shan Biryani Masala Double Pack Special Edition 100g", 25_000)
+    assert caption.endswith("Rs 250") and len(caption) <= _CAPTION_MAX
+    assert _label_caption("Sugar 1/2 Kg", 3_000) == "Sugar 1/2 Kg  •  Rs 30"

@@ -47,7 +47,8 @@ Haseeb Ahsan, who works with the client, has rebuilt the list with a `Barcode` c
   review screen says "Barcode already on *<product>*". Checked at upload and again at
   "Add to stock" (a barcode may be scanned on in between).
 - **On two rows of the file**: the first row keeps it; the later row imports without it, listed
-  as "Barcode also on line *N*". (The spec's alternative — sending both rows to "choose which to
+  as "Barcode also on line *N*". Two rows of the **same name** with the same barcode are one
+  product repeated, not a clash: the barcode goes on that product and nothing is listed. (The spec's alternative — sending both rows to "choose which to
   keep" — mixes two different reasons into one group screen and was not used.)
 - The review screen has a **Barcodes not attached** list with every such row and its reason.
 
@@ -68,8 +69,10 @@ A row whose `Barcode Source` is `matched` is attached like any other, and flagge
 row. The worklist gains a filter **Check barcode** listing those products. Scanning the real pack
 into the row's barcode box settles it:
 
-- the same code (or its UPC-A/EAN-13 twin, §6): confirmed, the flag clears;
-- a different code: the online one is deactivated and the scanned one attached.
+- the same code (or its UPC-A/EAN-13 twin, §6): confirmed, the flag clears — for that code
+  only; a product carrying several online codes (merged same-name rows) keeps the others listed;
+- a different code: the online one is deactivated and the scanned one attached, and the
+  worklist says so ("The barcode found online (…) was switched off").
 
 `original` and `shop-code` barcodes are not flagged. A `matched` code that is wrong still rings
 up its product until someone checks it — accepted by the developer as the price of selling on

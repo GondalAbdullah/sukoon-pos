@@ -177,7 +177,7 @@ def worklist(import_id: int):
         categories=inv.list_categories(),
         can_price=role_has_permission(current_user.role, "product.edit_price"),
         has_barcode=imp.product_has_barcode,
-        barcode_to_check=imp.barcode_to_check,
+        barcodes_to_check=imp.barcodes_to_check,
         cost_was_rounded=imp.compute_cost_was_rounded,
         cost_above_price=imp.compute_cost_above_price,
         **args,
@@ -216,6 +216,7 @@ def save_product(import_id: int, product_id: int):
                 raise inv.ValidationError(
                     f"{product.name}: changing the selling price needs your password. "
                     "Nothing was saved.")
+        online_before = imp.barcodes_to_check(product)
         code = imp.save_worklist_product(
             product,
             name=f.get("name"),
@@ -230,8 +231,16 @@ def save_product(import_id: int, product_id: int):
     except inv.InventoryError as exc:
         flash(str(exc), "error")
         return redirect(back + f"#p{product_id}")
-    flash(f"{product.name}: barcode {code.barcode} attached." if code
-          else f"{product.name}: saved.", "info")
+    message = (f"{product.name}: barcode {code.barcode} attached." if code
+               else f"{product.name}: saved.")
+    online_after = set(imp.barcodes_to_check(product))
+    if code and online_before:
+        # ADR-0048 §4: the pack in hand replaced the barcode found online — say so
+        message += (" The barcode found online (" + ", ".join(online_before)
+                    + ") was switched off; it didn't match the pack.")
+    elif set(online_before) - online_after:
+        message += " Barcode found online confirmed."
+    flash(message, "info")
     return redirect(back)
 
 
@@ -245,6 +254,17 @@ def shop_code_labels(import_id: int):
     return render_template("stock/import_labels.html", batch=batch,
                            counts=imp.compute_shop_code_label_counts(batch),
                            per_pdf=imp.LABELS_PER_PDF)
+
+
+_CAPTION_MAX = 48  # what render_label_sheet fits under a label
+
+
+def _label_caption(name: str, price_paisa: int) -> str:
+    """Name and price under the barcode; a long name is shortened so the price always shows."""
+    suffix = f"  •  {money.format_rupees(price_paisa)}"
+    room = _CAPTION_MAX - len(suffix)
+    short = name if len(name) <= room else name[:room - 1].rstrip() + "…"
+    return short + suffix
 
 
 @bp.route("/<int:import_id>/labels.pdf", methods=["POST"])
@@ -262,7 +282,7 @@ def shop_code_labels_pdf(import_id: int):
     if not found:
         flash("No shop-code labels to print there.", "error")
         return redirect(url_for("catalog_import.shop_code_labels", import_id=import_id))
-    specs = [labels.LabelSpec(code=code, caption=f"{name}  •  {money.format_rupees(price)}")
+    specs = [labels.LabelSpec(code=code, caption=_label_caption(name, price))
              for code, name, price in found]
     pdf = labels.render_label_sheet(specs, geometry=labels.load_geometry())
     return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,

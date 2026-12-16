@@ -354,6 +354,8 @@ def price_parked():
         flash(str(exc), "error")
         return redirect(back)
     match = inv.resolve_barcode(row.barcode) if row.barcode else None
+    if match is not None and match.product.id != product.id:
+        match = None  # the code was already on another product, so it wasn't attached here
     if _has_room(product):
         _add_to_cart(product, product.sell_price_paisa,
                      match.product_barcode.id if match is not None else None)

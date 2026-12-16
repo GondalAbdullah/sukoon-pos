@@ -270,8 +270,10 @@ def compute_barcode_notes(rows: list[ParsedRow], taken: dict[str, str]
     """(barcode to keep, note) per row, in order (ADR-0048 §2). ``taken`` maps barcodes already
     in Sukoon to their product's name. A damaged cell, a barcode already on a product, and a
     barcode an earlier line of the file already has are not kept — each with its reason, so
-    nothing is lost silently. UPC-A and EAN-13 twins count as one code (§6)."""
-    seen: dict[str, int] = {}
+    nothing is lost silently. UPC-A and EAN-13 twins count as one code (§6). An earlier line of
+    the *same name* carrying the same barcode is a repeat of one product, not a clash: that
+    barcode goes onto the product with the earlier line, so nothing is listed."""
+    seen: dict[str, tuple[int, str]] = {}
     out: list[tuple[str | None, str | None]] = []
     for r in rows:
         if r.barcode_damaged:
@@ -285,11 +287,13 @@ def compute_barcode_notes(rows: list[ParsedRow], taken: dict[str, str]
         earlier = next((seen[v] for v in variants if v in seen), None)
         if owner is not None:
             out.append((None, f"Barcode {r.barcode} already on {owner}"[:160]))
+        elif earlier is not None and earlier[1] == compute_group_key(r.name):
+            out.append((None, None))
         elif earlier is not None:
-            out.append((None, f"Barcode {r.barcode} also on line {earlier} — not attached"))
+            out.append((None, f"Barcode {r.barcode} also on line {earlier[0]} — not attached"))
         else:
             for v in variants:
-                seen[v] = r.line_no
+                seen[v] = (r.line_no, compute_group_key(r.name))
             out.append((r.barcode, None))
     return out
 
@@ -692,7 +696,7 @@ def save_worklist_product(product: Product, *, name: str | None, category_id: in
     it has stock, so scanning an item on and counting it are one motion."""
     code = (barcode or "").strip()
     to_check = _unchecked_rows(product)
-    confirmed = False
+    confirmed: list[CatalogImportRow] = []
     if code:
         match = inv.find_barcode(code)
         if match is not None:
@@ -700,7 +704,7 @@ def save_worklist_product(product: Product, *, name: str | None, category_id: in
                 # scanned onto the product it is already on; if that was a barcode found
                 # online, the shelf has now confirmed it (ADR-0048 §4)
                 code = ""
-                confirmed = any(match.barcode == r.barcode for r in to_check)
+                confirmed = [r for r in to_check if r.barcode == match.barcode]
             else:
                 owner = db.session.get(Product, match.product_id)
                 raise inv.DuplicateBarcodeError(
@@ -725,12 +729,13 @@ def save_worklist_product(product: Product, *, name: str | None, category_id: in
                                  quantity_milli=stock_milli,
                                  reason="Counted on the import worklist", user_id=user_id)
     if confirmed:
-        for r in to_check:
+        for r in confirmed:  # only the code that was scanned; any other stays to be checked
             r.barcode_unverified = False
         db.session.commit()
     if code:
         # a different barcode scanned onto a product whose online one was never confirmed: the
-        # pack in hand wins, and the online one stops ringing it up (ADR-0048 §4)
+        # pack in hand wins, and the online one stops ringing it up (ADR-0048 §4). The route
+        # names what was switched off (``barcodes_to_check`` before and after).
         for r in to_check:
             old = inv.find_barcode(r.barcode)
             if old is not None and old.product_id == product.id:
@@ -746,10 +751,9 @@ def _unchecked_rows(product: Product) -> list[CatalogImportRow]:
         CatalogImportRow.barcode_unverified.is_(True))))
 
 
-def barcode_to_check(product: Product) -> str | None:
-    """The barcode found online on this product that nobody has checked yet, if any."""
-    rows = _unchecked_rows(product)
-    return rows[0].barcode if rows else None
+def barcodes_to_check(product: Product) -> list[str]:
+    """The barcodes found online on this product that nobody has checked yet."""
+    return [r.barcode for r in _unchecked_rows(product)]
 
 
 # --- a parked row priced at the till (ADR-0050) -------------------------------------------
